@@ -13,7 +13,7 @@ import {
 } from '../../lib/games/scrap-forge.js';
 import { resolveGame, resolveGameDisplayName } from '../../registry.js';
 
-test('exposes all UI tier limits and only prices exact configurations', () => {
+test('exposes all UI tier limits and prices the resolved forge count', () => {
   const { tiers, maximum_round_wager_ape } = getScrapForgeLimits();
   assert.deepEqual(tiers.map((tier) => [tier.wager_per_forge_ape, tier.max_forges, tier.capsules_per_amp]), [
     [10, 15, 1], [50, 15, 5], [100, 15, 10], [500, 8, 5], [1000, 4, 10],
@@ -29,13 +29,16 @@ test('exposes all UI tier limits and only prices exact configurations', () => {
     assert.deepEqual(table.material_paytable.map((row) => row.multiplier), ['0.2', '0.5', '1', '1.5', '2', '4', '10', '25', '50']);
     assert.throws(() => getGamePaytable(SCRAP_FORGE_GAME, { ...options, split: tier.max_forges + 1 }), /exact count/);
   }
-  const table = getGamePaytable(SCRAP_FORGE_GAME, { betSplit: '10', amount: '150' });
+  const table = getGamePaytable(SCRAP_FORGE_GAME, { betSplit: '10', amount: '188.5' });
   assert.equal(table.parameters.forges, 15);
+  assert.equal(table.parameters.round_wager_ape, 150);
   assert.equal(table.material_paytable[0].payout_ape, '2');
   assert.equal(table.material_paytable.reduce((sum, { weight }) => sum + weight, table.amp_weight), table.probability_weight_denominator);
   assert.equal(table.probability_source, 'official_frontend_model');
   assert.deepEqual(table.notes, []);
-  assert.throws(() => getGamePaytable(SCRAP_FORGE_GAME, { spin: '10', amount: '11' }), /exact count/);
+  const aliasedTable = getGamePaytable(SCRAP_FORGE_GAME, { bet: '10', amount: '188.5' });
+  assert.deepEqual(aliasedTable.parameters, table.parameters);
+  assert.throws(() => getGamePaytable(SCRAP_FORGE_GAME, { betSplit: '10', amount: '9.9' }), /requires at least 1/);
   assert.throws(() => getGamePaytable(SCRAP_FORGE_GAME, { amount: '4000' }), /Specify/);
   assert.throws(() => getGamePaytable(SCRAP_FORGE_GAME, { amount: '4000', split: '5' }), /stake per forge/);
   assert.throws(() => getGamePaytable(SCRAP_FORGE_GAME, { bonus: true }), /unavailable/);
@@ -62,7 +65,7 @@ test('prepares the exact simulated Forge payload and stops on a failed or ambigu
     },
   };
   const options = { account, publicClient, xGameId: String(ID), xRef: PLAYER, xUserRandomWord: ENTROPY };
-  const prepared = await prepareGameTransaction({ ...options, game: 'forge', spin: '10' });
+  const prepared = await prepareGameTransaction({ ...options, game: 'forge', amountApe: '17.25', betSplit: '10' });
   assert.equal(prepared.request.value, parseEther('10.121'));
   assert.equal(prepared.transactionFeeWei, fee);
   assert.deepEqual(prepared.config, { split: 1, tier: 0, stake_per_forge_ape: 10 });

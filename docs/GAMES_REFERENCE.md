@@ -733,8 +733,10 @@ Batched prime-or-zero number game. Risk controls the numeric range and fixed mul
 
 Slot with AMP Vault prizes. Aliases are `scrapforge` and `forge`. Use
 `play forge 100 10` or `bet --game forge --bet 10 --forges 10` for ten
-forges of 10 APE each. View the wager limits, component paytable, quotes,
-ordered outcomes, Vault pulls and reveal evidence with `game forge`.
+forges of 10 APE each. With a budget and no explicit count,
+`--bet-split 10` buys as many whole forges as the budget and tier allow.
+`--bet` is an alias for `--bet-split`. View the wager limits, component paytable,
+quotes, ordered outcomes, Vault pulls and reveal evidence with `game forge`.
 See the [Scrap Forge command grammar](COMMAND_REFERENCE.md#scrap-forge).
 
 The official site accepts 10, 50, 100, 500 or 1,000 APE per forge. The

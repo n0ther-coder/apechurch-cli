@@ -1538,6 +1538,10 @@ export default async function (ctx) {
       assert.deepEqual(JSON.parse(aliasedTable.stdout).parameters, JSON.parse(paytable).parameters);
       for (const [command, split, amount, stake] of [
         ['play forge 100', 1, '100', 100],
+        ['play forge 27.5 --bet-split 10', 2, '20', 10],
+        ['play forge --amount 27.5 --bet 10', 2, '20', 10],
+        ['play forge 197.5 --bet-split 10', 15, '150', 10],
+        ['play forge 7500 --bet-split 500', 8, '4000', 500],
         ['play forge --bet-split 10 --split 1', 1, '10', 10],
         ['play forge --bet=10 --forges=10', 10, '100', 10],
         ['play forge --bet 10 --split 10', 10, '100', 10],
@@ -1553,6 +1557,9 @@ export default async function (ctx) {
       }
       for (const [command, expected] of [
         ['play forge 11 --validate-only', /stake per forge/],
+        ['play forge 9.999999999999999999 --bet-split 10 --validate-only', /requires at least 1/],
+        ['play forge 27.5 --bet-split 10 --min-bet 21 --validate-only', /outside the configured/],
+        ['play forge 27 --bet-split 10 --forges 2 --validate-only', /must equal/],
         ['play forge 4000 --split 5 --validate-only', /stake per forge/],
         ['play forge --spin 500 --split 9 --validate-only', /exact count/],
         ['play forge --bet 10 --forges 20 --validate-only', /exact count from 1 to 15/],

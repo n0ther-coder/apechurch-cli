@@ -448,8 +448,10 @@ See the [command reference](docs/COMMAND_REFERENCE.md#bet).
 **Reel Pirates note:** playable but not ABI verified; the observed gameplay tx uses `(numSpins, gameId, ref, userRandomWord)` and the exact cascade odds are not public in this repo.
 
 **Scrap Forge:** `play forge 100 10` and `bet --game forge --bet-split 10 --split 10`
-place ten exact 10 APE forges. A total alone selects one forge. Loops use
-the flat strategy and stop on pending settlement. Cash PnL records
+place ten exact 10 APE forges. `play forge 27.5 --bet-split 10` wagers
+20 APE across two forges and leaves 7.5 APE unspent before fees.
+`--bet` is an alias for `--bet-split`. A total alone selects one forge.
+Loops use the flat strategy and stop on pending settlement. Cash PnL records
 metal awards and delivered APE prizes, with NFT marks reported separately.
 Use `game forge --limits`,
 `game scrap-forge --paytable --bet-split 500 --split 8`, or

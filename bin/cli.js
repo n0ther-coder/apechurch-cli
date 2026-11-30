@@ -491,7 +491,7 @@ const PLAY_STATELESS_OPTION_LINES = Object.freeze([
   '--bet-split <ape>       Exact APE per independent attempt; single-game sequences require --loop',
   `--spin <ape>            ${SPIN_ALIAS_DESCRIPTION}`,
   '--bonus                 Blizzard Blitz / Gimboz Galaxy: one bonus purchase, minimum 100 APE',
-  '--bet <bet>             Roulette or Baccarat bet payload. In Scrap Forge, the APE stake per forge.',
+  '--bet <bet>             Roulette or Baccarat bet payload. In Scrap Forge, an alias for --bet-split.',
   '--chips <integer>     Roulette chips purchased; defaults to the sum in --bet',
   '--shuffle             Roulette: sample a structurally equivalent bet allocation',
   '--cover <cover>         ApeStrong cover or Gimboz Smash random cover',
@@ -1251,7 +1251,7 @@ function getBetCommandHelp() {
       '--bet-split <ape>      Exact APE per independent attempt; leave unused budget unspent',
       `--spin <ape>           ${SPIN_ALIAS_DESCRIPTION}`,
       '--bonus                Blizzard Blitz / Gimboz Galaxy: one bonus purchase, minimum 100 APE',
-      '--bet <bet>            Roulette or Baccarat bet payload. In Scrap Forge, the APE stake per forge.',
+      '--bet <bet>            Roulette or Baccarat bet payload. In Scrap Forge, an alias for --bet-split.',
       '--chips <integer>     Roulette chips purchased; defaults to the sum in --bet',
       '--shuffle             Roulette: sample a structurally equivalent bet allocation',
       '--cover <cover>        ApeStrong cover or Gimboz Smash random cover',
@@ -1287,10 +1287,10 @@ function getBetCommandHelp() {
     ],
     notes: [
       'Use `play` for loop mode, stateful games, or random stateless selection.',
-      `Baccarat can infer --amount from numbered legs. Scrap Forge can infer its exact wager from --bet and --forges. See ${BINARY_NAME} game <name> for each grammar.`,
+      `Baccarat can infer --amount from numbered legs. Scrap Forge accepts a budget with --bet-split or a fixed forge count. See ${BINARY_NAME} game <name> for each grammar.`,
       'Blocks accepts either --split for independent rolls or --survive for compounding rolls, never both.',
       '--bet-split sets exact APE per independent attempt. Native split games derive and cap the count. --spin is a deprecated alias for slot machines only. Fees are additional.',
-      'Native batching rejects zero attempts, invalid sizes, and explicit counts. Scrap Forge accepts a denomination with an explicit forge count. Single-game --bet-split and Blocks with explicit --survive require play --loop and a total budget. Numbered Baccarat bets can infer that budget. Safety controls can stop the loop earlier. Survival steps belong to each whole game. Dynamic bet strategies conflict with fixed single-game stakes.',
+      'Native batching rejects zero attempts, invalid sizes, and explicit counts. Scrap Forge also supports an exact denomination and forge count. Single-game --bet-split and Blocks with explicit --survive require play --loop and a total budget. Numbered Baccarat bets can infer that budget. Safety controls can stop the loop earlier. Survival steps belong to each whole game. Dynamic bet strategies conflict with fixed single-game stakes.',
       'Blizzard Blitz: base default 10 spins, range 1-20, minimum 2.5 APE per spin. --bonus buys one five-free-spin round for the amount (minimum 100 APE; reference stake amount / 32); rejects --split, --bet-split, --spin and positional counts. Fees are additional.',
       'Gimboz Galaxy: base default 10 spins, range 1-10, minimum 3 APE per spin. --bonus buys one round (minimum 100 APE; reference stake amount / 17), starting with 3 free spins and at most 6. Rejects explicit counts, --spin and --bet-split. Fees are additional.',
       `Run ${BINARY_NAME} game <name> for per-game parameter details.`,
@@ -1361,7 +1361,7 @@ function getPlayCommandHelp() {
       'Pass `--numbers` as a single CLI token, for example `--numbers 1,7,13,25,40`.',
       'Blocks accepts either --split for independent rolls or --survive for compounding rolls, never both.',
       '--bet-split sets exact APE per independent attempt. Native split games derive and cap the count. --spin is a deprecated alias for slot machines only. Fees are additional.',
-      'Native batching rejects zero attempts, invalid sizes, and explicit counts. Scrap Forge accepts a denomination with an explicit forge count. Single-game --bet-split and Blocks with explicit --survive require play --loop and a total budget. Numbered Baccarat bets can infer that budget. Safety controls can stop the loop earlier. Survival steps belong to each whole game. Dynamic bet strategies conflict with fixed single-game stakes.',
+      'Native batching rejects zero attempts, invalid sizes, and explicit counts. Scrap Forge also supports an exact denomination and forge count. Single-game --bet-split and Blocks with explicit --survive require play --loop and a total budget. Numbered Baccarat bets can infer that budget. Safety controls can stop the loop earlier. Survival steps belong to each whole game. Dynamic bet strategies conflict with fixed single-game stakes.',
       'Blizzard Blitz: base default 10 spins, range 1-20, minimum 2.5 APE per spin. --bonus buys one five-free-spin round for the amount (minimum 100 APE; reference stake amount / 32); rejects --split, --bet-split, --spin and positional counts. Fees are additional.',
       'Gimboz Galaxy: base default 10 spins, range 1-10, minimum 3 APE per spin. --bonus buys one round (minimum 100 APE; reference stake amount / 17), starting with 3 free spins and at most 6. Rejects explicit counts, --spin and --bet-split. Fees are additional.',
       'Bare `play` does not auto-run a random game; use `play --auto` or pass a game.',
@@ -1665,7 +1665,7 @@ function getGameCommandHelp() {
       `--spin <ape>           ${SPIN_ALIAS_DESCRIPTION}`,
       '--bonus                Blizzard Blitz / Gimboz Galaxy: one bonus purchase, minimum 100 APE',
       '--picks <count>        Keno pick count used by play',
-      '--bet <bet>            Roulette or Baccarat bet. In Scrap Forge, the APE stake per forge.',
+      '--bet <bet>            Roulette or Baccarat bet. In Scrap Forge, an alias for --bet-split.',
       '--chips <integer>     Roulette chips purchased; defaults to the sum in --bet',
       '--shuffle             Roulette: sample a structurally equivalent bet allocation',
       '--cover <count>        ApeStrong or Gimboz Smash cover',
@@ -6158,7 +6158,7 @@ program
   .option('--bet-split <ape>', 'Exact APE per independent attempt; single-game sequences require --loop')
   .option('--spin <ape>', SPIN_ALIAS_DESCRIPTION)
   .option('--bonus', 'Blizzard Blitz / Gimboz Galaxy: buy one bonus round; amount is purchase cost, minimum 100 APE')
-  .option('--bet <bet>', 'Roulette or Baccarat bet, or Scrap Forge stake per forge in APE')
+  .option('--bet <bet>', 'Roulette or Baccarat bet, or Scrap Forge alias for --bet-split')
   .option('--chips <integer>', 'Roulette chips purchased with the total wager (default: sum in --bet)')
   .option('--shuffle', 'Roulette: random equivalent with identical types, chip counts and joint win probabilities')
   .option('--cover <cover>', 'ApeStrong cover or Gimboz Smash random cover')
@@ -6353,7 +6353,7 @@ program
   .option('--bet-split <ape>', 'Exact APE per independent attempt; single-game sequences require --loop')
   .option('--spin <ape>', SPIN_ALIAS_DESCRIPTION)
   .option('--bonus', 'Blizzard Blitz / Gimboz Galaxy: buy one bonus round; amount is purchase cost, minimum 100 APE')
-  .option('--bet <bet>', 'Roulette or Baccarat bet, or Scrap Forge stake per forge in APE')
+  .option('--bet <bet>', 'Roulette or Baccarat bet, or Scrap Forge alias for --bet-split')
   .option('--chips <integer>', 'Roulette chips purchased with the total wager (default: sum in --bet)')
   .option('--shuffle', 'Roulette: random equivalent with identical types, chip counts and joint win probabilities')
   .option('--cover <cover>', 'ApeStrong cover or Gimboz Smash random cover')
@@ -8750,7 +8750,7 @@ program
   .option('--spin <ape>', SPIN_ALIAS_DESCRIPTION)
   .option('--bonus', 'Blizzard Blitz / Gimboz Galaxy: buy one bonus round; amount is purchase cost, minimum 100 APE')
   .option('--picks <count>', 'Keno pick count used by play')
-  .option('--bet <bet>', 'Roulette or Baccarat bet, or Scrap Forge stake per forge in APE')
+  .option('--bet <bet>', 'Roulette or Baccarat bet, or Scrap Forge alias for --bet-split')
   .option('--chips <integer>', 'Roulette chips purchased with the total wager (default: sum in --bet)')
   .option('--shuffle', 'Roulette: random equivalent with identical types, chip counts and joint win probabilities')
   .option('--cover <cover>', 'ApeStrong or Gimboz Smash cover')

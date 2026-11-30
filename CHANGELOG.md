@@ -6,6 +6,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- Treat a Scrap Forge amount with `--bet-split` as a budget when the forge
+  count is omitted. Cap the count at the selected tier's limit and leave
+  unused funds unspent.
+
 ## [38.0.0]
 
 ### Added

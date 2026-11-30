@@ -635,7 +635,7 @@ Notes:
 | `--bet-split <ape>` | Exact APE per independent attempt; native batching or a finite single-game `play --loop` |
 | `--spin <ape>` | Deprecated alias for `--bet-split` on slot machines only |
 | `--bonus` | Blizzard Blitz / Gimboz Galaxy: buy one bonus round for the amount, minimum 100 APE; rejects explicit counts, `--bet-split`, and `--spin` |
-| `--bet <bet>` | Roulette or Baccarat bet payload. In Scrap Forge, the stake per forge in APE. |
+| `--bet <bet>` | Roulette or Baccarat bet payload. In Scrap Forge, an alias for `--bet-split`. |
 | `--shuffle` | Roulette: randomize selections while preserving types, chip counts, all joint win probabilities and exact payouts; bounded search fails before submission |
 | `--chips <integer>` | Roulette purchased chip count; defaults to sum in `--bet`. Larger warns and continues; smaller fails before transaction submission |
 | `--cover <cover>` | ApeStrong cover, or a randomized Gimboz Smash cover |
@@ -826,7 +826,7 @@ These options apply only to fire-and-forget games handled by the stateless game 
 | `--bet-split <ape>` | Exact APE per independent attempt; native batching or a finite single-game `play --loop` |
 | `--spin <ape>` | Deprecated alias for `--bet-split` on slot machines only |
 | `--bonus` | Blizzard Blitz / Gimboz Galaxy: buy one bonus round for the amount, minimum 100 APE; rejects explicit counts, `--bet-split`, and `--spin` |
-| `--bet <bet>` | Roulette or Baccarat bet payload. In Scrap Forge, the stake per forge in APE. |
+| `--bet <bet>` | Roulette or Baccarat bet payload. In Scrap Forge, an alias for `--bet-split`. |
 | `--shuffle` | Roulette: randomize selections while preserving types, chip counts, all joint win probabilities and exact payouts; bounded search fails before submission |
 | `--chips <integer>` | Roulette purchased chip count; defaults to sum in `--bet`. Larger warns and continues; smaller fails before transaction submission |
 | `--cover <cover>` | ApeStrong cover, or a randomized Gimboz Smash cover |
@@ -1130,11 +1130,11 @@ See [contract evidence](verification/BLIZZARD_BLITZ_CONTRACT.md) and
 <forge-name> ::= <forge-game> | <game-display-name> | <game-prefix> ; must resolve to Scrap Forge
 <forge-action> ::= "--limits" | "--quote" <forge-selection> [ "--simulate-from" <address> ] | "--round" <uint256> | "--transaction" <hash> [ "--reveal" <hash> [ "--trace" ] ] [ "--vault-reveal" <hash> ] | "--paytable" [ <forge-selection> ]
 <forge-selection> ::= <forge-stake> [ <forge-count-option> ] [ "--amount" <wager> ] | "--amount" <wager> <forge-count-option>
-<forge-stake> ::= ( "--bet" | "--bet-split" | "--spin" ) <ape-per-forge> ; --spin is deprecated
+<forge-stake> ::= ( "--bet-split" | "--bet" | "--spin" ) <ape-per-forge> ; --bet is an alias and --spin is deprecated
 <forge-count-option> ::= ( "--forges" | "--split" ) <count>
 <ape-per-forge> ::= "10" | "50" | "100" | "500" | "1000"
 <count> ::= <integer>
-<wager> ::= <integer>
+<wager> ::= <ape>
 <hash> ::= "0x" <hex-digit>{64}
 <uint256> ::= <integer>
 <address> ::= "0x" <hex-digit>{40}
@@ -1142,18 +1142,17 @@ See [contract evidence](verification/BLIZZARD_BLITZ_CONTRACT.md) and
 
 `--forges <count>` is an alias for `--split` and sets the number of paid
 forges in a round. `--bet <ape>` is an alias for `--bet-split` and sets the
-stake per forge. With a total wager, the stake per forge is total ÷ count.
-With `--bet`, the total wager is stake per forge × count before fees. Use
-one named option for the stake and one for the count. The commands
-`play forge 100 --forges 10` and `play forge --bet 10 --forges 10` both
-select ten forges at 10 APE each. In `play`, the count can also follow the
-positional wager.
+stake per forge. With a budget and no explicit count, `--bet-split` buys
+the maximum whole number of forges the budget and the tier limit allow.
+For example, `play forge 27.5 --bet-split 10` wagers 20 APE across two
+forges and leaves 7.5 APE unspent before fees.
 
-A stake per forge alone selects one forge. A total alone also selects one
-forge in `play` or `bet`. With both a total and a stake per forge, an
-omitted count is inferred by division. The stake and count must match an
-allowed configuration exactly. AMP occurs automatically. Random game
-selection excludes Forge, and loops
+An explicit count selects an exact wager. The commands
+`play forge 100 --forges 10` and `play forge --bet-split 10 --forges 10`
+both select ten forges at 10 APE each. In `play`, the count can also
+follow the positional wager. A stake per forge alone selects one forge.
+A total alone also selects one forge in `play` or `bet`. AMP occurs
+automatically. Random game selection excludes Forge, and loops
 repeat the same wager with the flat betting strategy. `--x-gameId` is for
 a single round. Use `--validate-only` on `play` to validate arguments
 locally and see the resolved count, base wager and stake per forge. The live
