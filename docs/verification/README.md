@@ -22,6 +22,7 @@ Each `*_CONTRACT.md` file below is the maintainer-facing evidence bundle for one
 | Hi-Lo Nebula | `HI_LO_NEBULA_CONTRACT.md` | Stateful rank-only draw model, streak actions, jackpot getter, and verified paytable |
 | Reel Pirates | `REEL_PIRATES_CONTRACT.md` | Unverified-contract source trail, observed play payload, and known public mechanics |
 | Scrap Forge | [SCRAP_FORGE_CONTRACT.md](./SCRAP_FORGE_CONTRACT.md) | Live wager simulation, historical fees, separate Vault settlement and open ABI and refund evidence |
+| Scrap Magnet | [SCRAP_MAGNET_CONTRACT.md](./SCRAP_MAGNET_CONTRACT.md) | Tier and meter reads, quote and wager simulation, seed replay and linked Vault delivery |
 | Sushi Showdown | `SUSHI_SHOWDOWN_CONTRACT.md` | Similar-match slots trail, `7`-symbol asymmetric reels, ordered paytable, and exact RTP |
 | Monkey Match | `MONKEY_MATCH_CONTRACT.md` | Five-draw multiplicity model, live mode constants, and exact combinatorial RTP |
 | Bear-A-Dice | `BEAR_DICE_CONTRACT.md` | Verified 2d6 payout table, custom gas limit, and difficulty/run matrices |

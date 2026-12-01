@@ -6,6 +6,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [39.1.0]
+
+### Added
+- Play Scrap Magnet at six fixed denominations with live fee quotes and
+  gas preflight. Use the same wager selection in play, bet and simulation.
+- Read both Scrap Magnet charge meters and inspect drop outcomes and
+  linked AMP Vault settlement. Account for APE without including NFT marks.
+- Publish exact per-drop weights, wager limits and the assumptions behind
+  the player and nominal payout models.
+
+## [39.0.1]
+
 ### Fixed
 - Treat a Scrap Forge amount with `--bet-split` as a budget when the forge
   count is omitted. Cap the count at the selected tier's limit and leave

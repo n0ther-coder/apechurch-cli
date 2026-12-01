@@ -4,7 +4,7 @@
 
 Compact syntax and comparison notes for all Ape Church CLI games.
 
-The CLI currently implements 26 playable games. Of those, 21 are ABI-verified and marked with `✔︎`; `Blizzard Blitz`, `Dojo Drop`, `Gimboz of the Galaxy`, `Reel Pirates`, and `Scrap Forge` are in the ABI verification backlog. Wallet history tracks 28 distinct Ape Church games by also including history-only coverage for `Rico's Revenge` and `Cult Quest`.
+The CLI currently implements 27 playable games. Of those, 21 are ABI-verified and marked with `✔︎`. `Blizzard Blitz`, `Dojo Drop`, `Gimboz of the Galaxy`, `Reel Pirates`, `Scrap Forge`, and `Scrap Magnet` are in the ABI verification backlog. Wallet history tracks 29 distinct Ape Church games by also including history-only coverage for `Rico's Revenge` and `Cult Quest`.
 
 Treat published running RTP values as observed snapshots, not guaranteed long-run returns. For ABI-backed tuple layouts, payout matrices, and maintainer-facing verification evidence, follow the per-game links in `docs/verification/`. For compact exact outcome distributions meant to help choose variants, see [docs/analytics/README.md](./analytics/README.md).
 
@@ -41,6 +41,7 @@ Ordering: alphabetical by game title.
 | Reel Pirates | `play reel-pirates <amt> <split>` | `--game reel-pirates --amount X --split Y` | `reelpirates`, `pirates`, `reel` |
 | Roulette ✔︎ | `play roulette <amt> <bet>` | `--game roulette --amount X --bet Y` | - |
 | Scrap Forge | `play scrap-forge <amt> [<count>]` | `--game scrap-forge --bet X --forges Y` | `scrapforge`, `forge` |
+| Scrap Magnet | `play scrap-magnet <amt> [<count>]` | `--game scrap-magnet --bet X --drops Y` | `scrapmagnet`, `magnet` |
 | Speed Keno ✔︎ | `play speed-keno <amt>` | `--game speed-keno --amount X --picks Y --split Z` | `speedkeno`, `skeno`, `speed` |
 | Sushi Showdown ✔︎ | `play sushi-showdown <amt> <split>` | `--game sushi-showdown --amount X --split Y` | `sushishowdown`, `sushi` |
 | Video Poker ✔︎ / Gimboz Poker | `video-poker <amt>` | `video-poker <amt> --auto best` | `vp` |
@@ -754,6 +755,36 @@ marks are reported separately. Loops stop when settlement is pending.
 - ABI verified: false. [Contract and fee evidence](verification/SCRAP_FORGE_CONTRACT.md).
 - [Material paytable, count limits and conditional statistics](analytics/SCRAP_FORGE_ANALYTICS.md).
 - [Shared AMP Prize Vault](analytics/HV-MTL_SCRAPYARD_ANALYTICS.md).
+
+## Scrap Magnet
+
+Scrapyard slot with aliases `scrapmagnet` and `magnet`. Each round uses
+1–10 drops at one denomination. Stakes of 25, 50 and 75 APE select
+Standard. Stakes of 250, 500 and 750 APE select Premium. The round wager
+ranges from 25 to 7,500 APE, plus the live VRF fee and sender gas.
+
+Use `play magnet 250 10` or `bet --game magnet --bet 25 --drops 10`
+for ten drops at 25 APE. The total or per-drop stake alone selects one
+drop. With a budget and per-drop stake, omitting the count buys the
+maximum number of whole drops within the tier limit.
+
+A direct grab awards one or more AMP Vault crates. A miss can pay scrap
+cash and adds 20% of the stake to the active meter. A guaranteed crate
+fires at 100 APE of Standard charge or 1,000 APE of Premium charge.
+`game magnet --meter` shows both balances, their shortfalls, and the
+contract's common expiry for the current play wallet. `--json` returns
+the same values in structured form.
+
+Use `game magnet --limits` for denominations, `--paytable` for exact
+per-drop weights and modeled RTP, `--quote` for current VRF and
+transaction value, and `--round <id>` for results and delivery status.
+Cash PnL includes scrap and delivered APE prizes. The CLI records NFT
+assets and marks separately. Pending settlement stops a loop.
+
+- [Command grammar](COMMAND_REFERENCE.md#scrap-magnet)
+- [Contract evidence and fees](verification/SCRAP_MAGNET_CONTRACT.md)
+- [Drop odds, meter and RTP](analytics/SCRAP_MAGNET_ANALYTICS.md)
+- [Shared AMP Prize Vault](analytics/HV-MTL_SCRAPYARD_ANALYTICS.md)
 
 ## Reel Pirates
 

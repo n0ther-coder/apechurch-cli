@@ -1506,6 +1506,7 @@ export default async function (ctx) {
           'gimboz-galaxy',
           'reel-pirates',
           'scrap-forge',
+          'scrap-magnet',
         ],
         'Games JSON should be ordered by catalog group and alphabetically inside each group'
       );
@@ -1651,6 +1652,7 @@ export default async function (ctx) {
         'reel-pirates',
         'roulette',
         'scrap-forge',
+        'scrap-magnet',
         'speed-keno',
         'sushi-showdown',
         'video-poker',

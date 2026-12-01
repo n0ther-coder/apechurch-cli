@@ -80,7 +80,7 @@ This design keeps bot strategy private while still giving both humans and AI age
 
 ### Supported Games
 
-- **26 implemented games:** `ApeStrong ✔︎`, `Roulette ✔︎`, `Baccarat ✔︎`, `Jungle Plinko ✔︎`, `Cosmic Plinko ✔︎`, `Keno ✔︎`, `Speed Keno ✔︎`, `Dino Dough ✔︎`, `Bubblegum Heist ✔︎`, `Geez Diggerz ✔︎`, `Gimboz Smash ✔︎`, `Glyde or Crash ✔︎`, `Reel Pirates`, `Dojo Drop`, `Blizzard Blitz`, `Gimboz of the Galaxy`, `Scrap Forge`, `Cash Dash ✔︎`, `Hi-Lo Nebula ✔︎`, `Sushi Showdown ✔︎`, `Monkey Match ✔︎`, `Bear-A-Dice ✔︎`, `Blocks ✔︎`, `Primes ✔︎`, `Blackjack ✔︎`, and `Video Poker ✔︎ / Gimboz Poker`. Of these, 21 are ABI-verified; `Blizzard Blitz`, `Dojo Drop`, `Gimboz of the Galaxy`, `Reel Pirates`, and `Scrap Forge` are in the ABI verification backlog.
+- **27 implemented games:** `ApeStrong ✔︎`, `Roulette ✔︎`, `Baccarat ✔︎`, `Jungle Plinko ✔︎`, `Cosmic Plinko ✔︎`, `Keno ✔︎`, `Speed Keno ✔︎`, `Dino Dough ✔︎`, `Bubblegum Heist ✔︎`, `Geez Diggerz ✔︎`, `Gimboz Smash ✔︎`, `Glyde or Crash ✔︎`, `Reel Pirates`, `Dojo Drop`, `Blizzard Blitz`, `Gimboz of the Galaxy`, `Scrap Forge`, `Scrap Magnet`, `Cash Dash ✔︎`, `Hi-Lo Nebula ✔︎`, `Sushi Showdown ✔︎`, `Monkey Match ✔︎`, `Bear-A-Dice ✔︎`, `Blocks ✔︎`, `Primes ✔︎`, `Blackjack ✔︎`, and `Video Poker ✔︎ / Gimboz Poker`. Of these, 21 are ABI-verified; `Blizzard Blitz`, `Dojo Drop`, `Gimboz of the Galaxy`, `Reel Pirates`, `Scrap Forge`, and `Scrap Magnet` are in the ABI verification backlog.
 - **Personal bot support:** humans and AI agents can package private routines as local bots with manifests, help text, nested calls, JSON summaries, and standard wallet guards
 - **Fully AI agents playable:** browserless CLI flows, local signing, JSON output, formal command grammar, and self-describing game metadata make it straightforward for coding agents and automations to use directly
 - **Improved auto gameplay:** `Blackjack ✔︎`, `Cash Dash ✔︎`, `Hi-Lo Nebula ✔︎`, and `Video Poker ✔︎ / Gimboz Poker` include interactive flows, better auto-play, solver-backed decisions, and loop-friendly automation controls
@@ -100,6 +100,13 @@ randomness fee, and `game forge --round <id>` for Forge outcomes and
 linked Vault pull records.
 Add `--simulate-from <address>` to a quote for a read-only play simulation.
 Use `--vault-reveal <hash>` with `--transaction` to match a separate Vault draw.
+
+Use `play magnet 250 10` to select ten Standard drops at 25 APE.
+`game scrap-magnet --meter` reads both charge balances, their shortfalls
+and the common expiry for the current play wallet. Use
+`game magnet --paytable` for six exact drop tables, `--quote` for live
+VRF and `--round` for settled cash and Vault delivery.
+[Scrap Magnet reference](docs/GAMES_REFERENCE.md#scrap-magnet)
 
 - **Encrypted-only local signer:** private keys stay encrypted on disk, plaintext wallet export is disabled, and signing happens locally without transmitting the key to Ape Church services
 - **AI-agent-first operator UX:** fully AI agents playable command surface with structured outputs, local history caches, and no browser dependency
@@ -258,7 +265,7 @@ Profile flags:
 
 Use `wallet download` to reconstruct supported gaming history from ApeChain into a per-wallet local file, then read that cache with `history` without rebuilding the chain view every time.
 
-The CLI currently implements 26 playable games, 21 of which are ABI-verified. Wallet history tracks 28 distinct Ape Church games: the 26 implemented games plus history-only support for `Rico's Revenge` and `Cult Quest`. Locally started Cash Dash runs are tracked through the same unfinished-game and local-history flow as the other stateful commands.
+The CLI currently implements 27 playable games, 21 of which are ABI-verified. Wallet history tracks 29 distinct Ape Church games: the 27 implemented games plus history-only support for `Rico's Revenge` and `Cult Quest`. Locally started Cash Dash runs are tracked through the same unfinished-game and local-history flow as the other stateful commands.
 
 If `[address]` is omitted, both commands use the local wallet address.
 
@@ -393,7 +400,7 @@ Coverage and limits:
 
 - Downloaded histories live under `~/.apechurch-cli/history/<wallet>_history.json`.
 - Economic totals only include games whose wager, payout, fees, gas, and GP can be reconstructed exactly from on-chain data. Total wAPE wagered uses canonical `wager_wei`.
-- The downloader tracks 28 distinct public games. Stateless implemented and history-only contracts are reconstructed from settlement logs, fallback play logs, and game-specific reads. Scrap Forge pulls and cash awards are tracked through Forge and its Lens. Saved stateful entries use their game-specific getters.
+- The downloader tracks 29 distinct public games. Stateless implemented and history-only contracts are reconstructed from settlement logs, fallback play logs, and game-specific reads. Scrap Forge and Scrap Magnet include game and AMP Vault settlement reads. Saved stateful entries use their game-specific getters.
 - `Blackjack` and `Video Poker` (`Gimboz Poker` in Ape Church naming) cannot yet be generically enumerated from raw RPC, so locally-known entries remain minimal until a reliable fetch path is implemented.
 - Sponsored transactions contribute `0` contract fees and `0` gas for the analyzed wallet.
 

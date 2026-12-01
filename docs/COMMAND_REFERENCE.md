@@ -197,6 +197,7 @@ For per-game argument grammar such as roulette bets, baccarat combined bets, and
 | `monkey-match` | `monkeymatch`, `monkey` |
 | `reel-pirates` | `reelpirates`, `pirates`, `reel` |
 | `scrap-forge` | `scrapforge`, `forge` |
+| `scrap-magnet` | `scrapmagnet`, `magnet` |
 | `speed-keno` | `speedkeno`, `skeno`, `speed` |
 | `sushi-showdown` | `sushishowdown`, `sushi` |
 | `blackjack` | `bj` |
@@ -631,6 +632,7 @@ Notes:
 | `--grid <grid>` | Blocks board dimensions: exactly `2x2`, `3x3`, or `4x4`; default `3x3` |
 | `--split <count>` | Independent attempts for Blocks (`1-5`), Plinko, Primes, Speed Keno, and slots |
 | `--forges <count>` | Scrap Forge alias for `--split` |
+| `--drops <count>` | Scrap Magnet alias for `--split` |
 | `--survive <count>` | All-or-nothing survival attempts for Bear-A-Dice and Blocks |
 | `--bet-split <ape>` | Exact APE per independent attempt; native batching or a finite single-game `play --loop` |
 | `--spin <ape>` | Deprecated alias for `--bet-split` on slot machines only |
@@ -822,6 +824,7 @@ These options apply only to fire-and-forget games handled by the stateless game 
 | `--grid <grid>` | Blocks board dimensions: exactly `2x2`, `3x3`, or `4x4`; default `3x3` |
 | `--split <count>` | Independent attempts for Blocks (`1-5`), Plinko, Primes, Speed Keno, and slots |
 | `--forges <count>` | Scrap Forge alias for `--split` |
+| `--drops <count>` | Scrap Magnet alias for `--split` |
 | `--survive <count>` | All-or-nothing survival attempts for Bear-A-Dice and Blocks |
 | `--bet-split <ape>` | Exact APE per independent attempt; native batching or a finite single-game `play --loop` |
 | `--spin <ape>` | Deprecated alias for `--bet-split` on slot machines only |
@@ -1025,7 +1028,7 @@ Reference columns stay hidden in terminal tables unless `--url` or `--ids` is pa
 <games-option> ::= "-l" | "--list" | "--stats" | "--json"
 ```
 
-`--list` lists executable play forms, including Scrap Forge.
+`--list` lists executable play forms, including Scrap Forge and Scrap Magnet.
 
 ### `game <name>`
 
@@ -1241,6 +1244,60 @@ apechurch-cli game forge --round <id> --json
 
 See [contract evidence](verification/SCRAP_FORGE_CONTRACT.md) and
 [analytics](analytics/SCRAP_FORGE_ANALYTICS.md).
+
+#### Scrap Magnet
+
+```bnf
+<magnet-game> ::= "scrap-magnet" | "scrapmagnet" | "magnet"
+<magnet-play> ::= "play" ( <magnet-game> | "--game" <magnet-game> ) [ <ape> [ <magnet-count> ] ] ( <magnet-wager-option> | <magnet-stateless-option> | <play-shared-option> )*
+<magnet-bet> ::= "bet" "--game" <magnet-game> <magnet-wager-option>+ <magnet-stateless-option>*
+<magnet-stateless-option> ::= "--timeout" <integer> | "--x-gameId" <uint256> | "--x-ref" <address> | "--x-userRandomWord" <hash> | "--gp-ape" <points> | "--resilient" | "--no-resilient"
+<magnet-command> ::= "game" <magnet-name> [ <magnet-action> ] [ "--json" ]
+<magnet-name> ::= <magnet-game> | <game-display-name> | <game-prefix>
+<magnet-action> ::= "--meter" | "--limits" | "--paytable" <magnet-wager-option>* | "--quote" <magnet-wager-option>+ [ "--simulate-from" <address> ] | "--round" <uint256> | "--transaction" <hash> [ "--reveal" <hash> [ "--trace" ] ] [ "--vault-reveal" <hash> ]
+<magnet-wager-option> ::= "--amount" <ape> | ( "--bet-split" | "--bet" ) <ape-per-drop> | ( "--split" | "--drops" ) <magnet-count>
+<ape-per-drop> ::= "25" | "50" | "75" | "250" | "500" | "750"
+<magnet-count> ::= <integer>
+<uint256> ::= <integer>
+<address> ::= "0x" <hex-digit>{40}
+<hash> ::= "0x" <hex-digit>{64}
+```
+
+`--drops` and `--split` are equivalent. `--bet` and `--bet-split` set
+the exact stake per drop. Specify one option from each alias pair.
+Counts run from 1 to 10. A stake or total on its own means one drop.
+An explicit count selects an exact wager. A budget and per-drop stake
+without a count buy whole drops up to the tier limit, leaving the
+remainder unspent before fees. The denomination determines the class.
+
+`play` supports local validation, shared stop controls and a repeating
+fixed wager with the flat strategy. Automatic game selection excludes
+Magnet. A pending settlement stops the loop. The defaults for
+`--timeout` are 30,000 ms on `play` and 0 on `bet`. Save the round ID
+to check the original settlement with `--round`.
+
+`--meter` reads both charge balances, remaining charge, and the common
+expiry for the play wallet. `--paytable` returns the recorded per-drop
+tables and modeled RTP. With a selection it shows the matching tier.
+`--limits` uses the recorded contract configuration. `--quote` checks
+the live configuration and returns the exact transaction value before
+sender gas. With `--simulate-from` it makes a read-only play simulation.
+The transaction, reveal and Vault reveal views match receipts to the round.
+`--trace` applies to the game reveal. `--round` reports ordered outcomes,
+meter awards, NFT identity and marks when available, and cash settlement.
+
+```bash
+apechurch-cli play magnet 62.50 --bet 25 --validate-only
+apechurch-cli bet --game scrapmagnet --bet 25 --drops 2
+apechurch-cli game magnet --meter --json
+apechurch-cli game magnet --limits
+apechurch-cli game magnet --paytable --bet 250
+apechurch-cli game magnet --quote --bet 25 --drops 2 --json
+apechurch-cli game magnet --round <id> --json
+```
+
+[Contract evidence](verification/SCRAP_MAGNET_CONTRACT.md) ·
+[Analytics](analytics/SCRAP_MAGNET_ANALYTICS.md)
 
 Dojo Drop accepts `play dojo-drop <total-APE> [<split>]`, `--split`, and the
 `--bet-split <APE>` alternative, with 1–15 paid spins (default 15 for count

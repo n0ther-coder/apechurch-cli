@@ -238,9 +238,14 @@ import { validateDojoDropWager } from '../lib/games/dojo-drop.js';
 import { validateBlizzardBlitzWager } from '../lib/games/blizzard-blitz.js';
 import { validateGimbozGalaxyWager } from '../lib/games/gimboz-galaxy.js';
 import {
-  getScrapForgeLimits, getScrapForgeSelection, inspectScrapForgeSubmission, normalizeScrapForgeWagerAliases, parseScrapForgeRoundId, parseScrapForgeSimulationSender,
+  getScrapForgeLimits, getScrapForgeSelection, inspectScrapForgeSubmission, inspectScrapMagnetSubmission, normalizeScrapForgeWagerAliases, parseScrapForgeRoundId, parseScrapForgeSimulationSender,
   getScrapForgePlaySelection, quoteScrapForge, readScrapForgeSettlement, SCRAP_FORGE_BNF, SCRAP_FORGE_GAME, simulateScrapForge, validateScrapForgeTransactionHash,
 } from '../lib/games/scrap-forge.js';
+import {
+  getScrapMagnetLimits, getScrapMagnetPlaySelection, normalizeScrapMagnetWagerAliases,
+  parseScrapMagnetAddress, quoteScrapMagnet, readScrapMagnetMeter, readScrapMagnetSettlement,
+  SCRAP_MAGNET_BNF, SCRAP_MAGNET_GAME, simulateScrapMagnet,
+} from '../lib/games/scrap-magnet.js';
 import { validateSlotBonusOptions } from '../lib/games/cascade-slots.js';
 import {
   getGameConfigCliName,
@@ -487,11 +492,12 @@ const PLAY_STATELESS_OPTION_LINES = Object.freeze([
   '--grid <grid>           Blocks grid: 2x2, 3x3, or 4x4 (default: 3x3)',
   '--split <count>         Independent attempts for Blocks, Plinko, Primes, Speed Keno, and slots',
   '--forges <count>        Scrap Forge alias for --split',
+  '--drops <count>         Scrap Magnet alias for --split',
   '--survive <count>       All-or-nothing survival attempts for Bear Dice and Blocks',
   '--bet-split <ape>       Exact APE per independent attempt; single-game sequences require --loop',
   `--spin <ape>            ${SPIN_ALIAS_DESCRIPTION}`,
   '--bonus                 Blizzard Blitz / Gimboz Galaxy: one bonus purchase, minimum 100 APE',
-  '--bet <bet>             Roulette or Baccarat bet payload. In Scrap Forge, an alias for --bet-split.',
+  '--bet <bet>             Roulette or Baccarat bet payload, or Scrapyard alias for --bet-split.',
   '--chips <integer>     Roulette chips purchased; defaults to the sum in --bet',
   '--shuffle             Roulette: sample a structurally equivalent bet allocation',
   '--cover <cover>         ApeStrong cover or Gimboz Smash random cover',
@@ -1247,11 +1253,12 @@ function getBetCommandHelp() {
       '--grid <grid>          Blocks grid: 2x2, 3x3, or 4x4 (default: 3x3)',
       '--split <count>        Independent attempts for Blocks, Plinko, Primes, Speed Keno, and slots',
       '--forges <count>       Scrap Forge alias for --split',
+      '--drops <count>        Scrap Magnet alias for --split',
       '--survive <count>      All-or-nothing survival attempts for Bear Dice and Blocks',
       '--bet-split <ape>      Exact APE per independent attempt; leave unused budget unspent',
       `--spin <ape>           ${SPIN_ALIAS_DESCRIPTION}`,
       '--bonus                Blizzard Blitz / Gimboz Galaxy: one bonus purchase, minimum 100 APE',
-      '--bet <bet>            Roulette or Baccarat bet payload. In Scrap Forge, an alias for --bet-split.',
+      '--bet <bet>            Roulette or Baccarat bet payload, or Scrapyard alias for --bet-split.',
       '--chips <integer>     Roulette chips purchased; defaults to the sum in --bet',
       '--shuffle             Roulette: sample a structurally equivalent bet allocation',
       '--cover <cover>        ApeStrong cover or Gimboz Smash random cover',
@@ -1274,6 +1281,7 @@ function getBetCommandHelp() {
       SPIN_ALIAS_BNF,
       ...SIMPLE_GAME_HELP_BNF_LINES,
       ...SCRAP_FORGE_BNF.filter((line) => !/^<forge-(command|name|action)>/.test(line)),
+      ...SCRAP_MAGNET_BNF.filter((line) => !/^<magnet-(command|name|action)>/.test(line)),
     ],
     examples: [
       `${BINARY_NAME} bet --game roulette --amount 10 --bet RED`,
@@ -1287,10 +1295,10 @@ function getBetCommandHelp() {
     ],
     notes: [
       'Use `play` for loop mode, stateful games, or random stateless selection.',
-      `Baccarat can infer --amount from numbered legs. Scrap Forge accepts a budget with --bet-split or a fixed forge count. See ${BINARY_NAME} game <name> for each grammar.`,
+      `Baccarat can infer --amount from numbered legs. Scrap Forge and Scrap Magnet accept budgets or exact counts. See ${BINARY_NAME} game <name> for each grammar.`,
       'Blocks accepts either --split for independent rolls or --survive for compounding rolls, never both.',
       '--bet-split sets exact APE per independent attempt. Native split games derive and cap the count. --spin is a deprecated alias for slot machines only. Fees are additional.',
-      'Native batching rejects zero attempts, invalid sizes, and explicit counts. Scrap Forge also supports an exact denomination and forge count. Single-game --bet-split and Blocks with explicit --survive require play --loop and a total budget. Numbered Baccarat bets can infer that budget. Safety controls can stop the loop earlier. Survival steps belong to each whole game. Dynamic bet strategies conflict with fixed single-game stakes.',
+      'Native batching rejects zero attempts, invalid sizes, and explicit counts. Scrap Forge and Scrap Magnet also support an exact denomination and count. Single-game --bet-split and Blocks with explicit --survive require play --loop and a total budget. Numbered Baccarat bets can infer that budget. Safety controls can stop the loop earlier. Survival steps belong to each whole game. Dynamic bet strategies conflict with fixed single-game stakes.',
       'Blizzard Blitz: base default 10 spins, range 1-20, minimum 2.5 APE per spin. --bonus buys one five-free-spin round for the amount (minimum 100 APE; reference stake amount / 32); rejects --split, --bet-split, --spin and positional counts. Fees are additional.',
       'Gimboz Galaxy: base default 10 spins, range 1-10, minimum 3 APE per spin. --bonus buys one round (minimum 100 APE; reference stake amount / 17), starting with 3 free spins and at most 6. Rejects explicit counts, --spin and --bet-split. Fees are additional.',
       `Run ${BINARY_NAME} game <name> for per-game parameter details.`,
@@ -1335,6 +1343,7 @@ function getPlayCommandHelp() {
       '<play-shared-option> ::= "--game" <game-name> | "--amount" <ape> | "--strategy" <persona> | "--loop" | "--resilient" | "--no-resilient" | "--delay" <seconds> | "--human" [ <human-range> ] | "--max-games" <count> | "--max-balance" <ape> | "--min-profit" <pnl-threshold> | "--take-profit" <pnl-threshold> | "--stop-loss" <pnl-threshold> | "--target-x" <multiplier-x> | "--target-profit" <pnl-threshold> | "--retrace" <pnl-threshold> | "--recover-loss" <pnl-threshold> | "--giveback-profit" <pnl-threshold> | "--min-balance" <ape-nonnegative> | "--max-loss" <pnl-threshold> | "--bankroll" <ape> | "--bankroll-cap" <ape> | "--bankroll-stop" <ape-nonnegative> | "--bet-strategy" <bet-strategy> | "--max-bet" <ape> | "--min-bet" <ape> | "--gp-ape" <points> | "-v" | "--verbose" | "--json" | "--validate-only"',
       ...SIMPLE_GAME_HELP_BNF_LINES,
       ...SCRAP_FORGE_BNF.filter((line) => !/^<forge-(command|name|action)>/.test(line)),
+      ...SCRAP_MAGNET_BNF.filter((line) => !/^<magnet-(command|name|action)>/.test(line)),
       ...COMMON_BNF_LINES.filter((line) => !line.startsWith('<ape') && !line.startsWith('<points>')),
     ],
     examples: [
@@ -1361,7 +1370,7 @@ function getPlayCommandHelp() {
       'Pass `--numbers` as a single CLI token, for example `--numbers 1,7,13,25,40`.',
       'Blocks accepts either --split for independent rolls or --survive for compounding rolls, never both.',
       '--bet-split sets exact APE per independent attempt. Native split games derive and cap the count. --spin is a deprecated alias for slot machines only. Fees are additional.',
-      'Native batching rejects zero attempts, invalid sizes, and explicit counts. Scrap Forge also supports an exact denomination and forge count. Single-game --bet-split and Blocks with explicit --survive require play --loop and a total budget. Numbered Baccarat bets can infer that budget. Safety controls can stop the loop earlier. Survival steps belong to each whole game. Dynamic bet strategies conflict with fixed single-game stakes.',
+      'Native batching rejects zero attempts, invalid sizes, and explicit counts. Scrap Forge and Scrap Magnet also support an exact denomination and count. Single-game --bet-split and Blocks with explicit --survive require play --loop and a total budget. Numbered Baccarat bets can infer that budget. Safety controls can stop the loop earlier. Survival steps belong to each whole game. Dynamic bet strategies conflict with fixed single-game stakes.',
       'Blizzard Blitz: base default 10 spins, range 1-20, minimum 2.5 APE per spin. --bonus buys one five-free-spin round for the amount (minimum 100 APE; reference stake amount / 32); rejects --split, --bet-split, --spin and positional counts. Fees are additional.',
       'Gimboz Galaxy: base default 10 spins, range 1-10, minimum 3 APE per spin. --bonus buys one round (minimum 100 APE; reference stake amount / 17), starting with 3 free spins and at most 6. Rejects explicit counts, --spin and --bet-split. Fees are additional.',
       'Bare `play` does not auto-run a random game; use `play --auto` or pass a game.',
@@ -1639,33 +1648,36 @@ function getGameCommandHelp() {
     actions: [
       'omitted                Print options and examples for one selected game.',
       '--paytable             Resolve the game paytable without starting a game.',
-      '--limits               Read live Baccarat or published Scrap Forge wager limits.',
-      '--transaction          Inspect a historical Scrap Forge submission via ApeChain RPC.',
-      '--quote                Read a Scrap Forge wager and randomness fee for an exact configuration.',
-      '--round                Read a Scrap Forge round and its linked Vault pull records.',
+      '--limits               Read live Baccarat or published Scrapyard wager limits.',
+      '--transaction          Inspect a historical Scrapyard submission via ApeChain RPC.',
+      '--quote                Read a Scrapyard wager and randomness fee for an exact configuration.',
+      '--round                Read a Scrapyard round and its linked Vault pull records.',
+      '--meter                Read both Scrap Magnet charge meters for the current play wallet.',
     ],
     parameters: ['<name>                 Game key, alias, display name, or unique prefix'],
     options: [
       '--json                 Emit JSON output',
       '--paytable             Show the selected paytable instead of metadata',
-      '--limits               Live Baccarat or published Scrap Forge wager limits',
-      '--transaction <hash>   Inspect a Scrap Forge submission and print its replay URL',
+      '--limits               Live Baccarat or published Scrapyard wager limits',
+      '--transaction <hash>   Inspect a Scrapyard submission and print its replay URL',
       '--reveal <hash>        Match the submission to an ApeVRF reveal receipt',
       '--vault-reveal <hash>  Match a separate reveal to the round’s Vault request and inspect the NFT transfers',
       '--trace                Read native APE transfers in the matching reveal; requires a tracing RPC',
-      '--quote                Read the exact Scrap Forge transaction value before sender gas',
+      '--quote                Read the exact Scrapyard transaction value before sender gas',
       '--simulate-from <address>  With --quote, simulate play using a public sender address',
-      '--round <id>           Read Scrap Forge outcomes and Vault draw data by decimal round ID',
+      '--round <id>           Read Scrapyard outcomes and Vault draw data by decimal round ID',
+      '--meter                Show both Scrap Magnet charge meters and their common expiry',
       '--risk <risk>          Risk or difficulty used by play',
       '--grid <grid>          Blocks grid used by play',
       '--split <count>        Independent split count used by play',
       '--forges <count>       Scrap Forge alias for --split',
+      '--drops <count>        Scrap Magnet alias for --split',
       '--survive <count>      Compounding survival count used by play',
       '--bet-split <ape>      Native split games: exact APE per attempt; requires --amount',
       `--spin <ape>           ${SPIN_ALIAS_DESCRIPTION}`,
       '--bonus                Blizzard Blitz / Gimboz Galaxy: one bonus purchase, minimum 100 APE',
       '--picks <count>        Keno pick count used by play',
-      '--bet <bet>            Roulette or Baccarat bet. In Scrap Forge, an alias for --bet-split.',
+      '--bet <bet>            Roulette or Baccarat bet, or Scrapyard alias for --bet-split.',
       '--chips <integer>     Roulette chips purchased; defaults to the sum in --bet',
       '--shuffle             Roulette: sample a structurally equivalent bet allocation',
       '--cover <count>        ApeStrong or Gimboz Smash cover',
@@ -1676,13 +1688,14 @@ function getGameCommandHelp() {
       '--side <ape>           Blackjack player side bet',
     ],
     bnf: [
-      '<game-command> ::= "game" <game-name> [ "--paytable" <paytable-option>* | "--limits" ] [ "--json" ] | <forge-command>',
+      '<game-command> ::= "game" <game-name> [ "--paytable" <paytable-option>* | "--limits" ] [ "--json" ] | <forge-command> | <magnet-command>',
       '<paytable-option> ::= "--risk" <token> | "--grid" <grid> | "--split" <integer> | "--survive" <integer> | "--bet-split" <ape> | "--spin" <spin> | "--bonus" | "--picks" <integer> | "--bet" <token> | "--chips" <roulette-chips> | "--shuffle" | "--cover" <integer> | "--range" <range> | "--out-range" <range> | "--cutoff" <multiplier> | "--amount" <ape> | "--side" <ape>',
       SPIN_ALIAS_BNF,
       '<game-name> ::= <game-key> | <game-alias> | <game-display-name> | <game-prefix>',
       '<game-prefix> ::= <token> ; a prefix that identifies exactly one game',
       '; Exact keys, aliases, and names take priority. Unique prefixes ignore case, spaces, hyphens, and underscores.',
       ...SCRAP_FORGE_BNF,
+      ...SCRAP_MAGNET_BNF,
       ...ROULETTE_HELP_BNF_LINES,
     ],
     examples: [
@@ -1702,6 +1715,7 @@ function getGameCommandHelp() {
       `${BINARY_NAME} game forge --quote --bet 10 --forges 10 --json`,
       `${BINARY_NAME} game forge --quote --bet 10 --forges 1 --simulate-from <address> --json`,
       `${BINARY_NAME} game forge --round <id> --json`,
+      `${BINARY_NAME} game scrap-magnet --meter --json`,
     ],
     notes: [
       'Without an inspection action, output includes game options, aliases, ABI status, and the contract address.',
@@ -3035,6 +3049,7 @@ const STATELESS_GAME_EXAMPLES = Object.freeze({
   primes: '10 --risk 0 --split 2',
   roulette: '10 --bet RED=3,BLACK=1',
   'scrap-forge': '100 --forges 10',
+  'scrap-magnet': '250 --drops 10',
   'speed-keno': '10 --picks 3 --numbers 1,7,13 --split 2',
 });
 
@@ -3043,11 +3058,13 @@ const GAME_PAYTABLE_EXAMPLES = Object.freeze({
   blackjack: ' --amount 10 --side 1',
   roulette: ' --amount 10 --bet RED=3,BLACK=1',
   'scrap-forge': ' --bet 10 --forges 10',
+  'scrap-magnet': ' --bet 25 --drops 10',
   'video-poker': ` --amount ${VIDEO_POKER_MIN_BET_APE}`,
 });
 
 function getGameReferenceBnf(game, stateful) {
   if (game.key === 'scrap-forge') return SCRAP_FORGE_BNF;
+  if (game.key === 'scrap-magnet') return SCRAP_MAGNET_BNF;
   if (game.key === 'baccarat') return BACCARAT_GAME_BNF;
   if (stateful) return [
     `<game-command> ::= "game" "${game.key}" [ "--paytable"${game.key === 'video-poker' ? ' "--amount" <video-poker-bet>' : game.key === 'blackjack' ? ' [ "--side" <ape-nonnegative> "--amount" <ape> ]' : ''} ] [ "--json" ]`,
@@ -3109,7 +3126,7 @@ function getStatelessGameHelpSections(game) {
     '--x-ref <address>  Override the referral address in the signed play request.',
     '--x-userRandomWord <bytes32>  Override the client randomness in the signed play request.',
   ];
-  if (game.key === 'scrap-forge') tests.push('--simulate-from <address>  With game --quote, simulate the exact play by eth_call without signing.');
+  if (isScrapyardGame(game)) tests.push('--simulate-from <address>  With game --quote, simulate the exact play by eth_call without signing.');
 
   return [
     formatInlineHelpSection('Stateless game options', base),
@@ -3162,7 +3179,7 @@ function printGameReference(entry, { json = false, bnfOnly = false } = {}) {
   const examples = [
     `${BINARY_NAME} game ${game.key} --paytable${GAME_PAYTABLE_EXAMPLES[game.key] ?? (SPLIT_GAME_TYPES.includes(game.type) ? ' --split 1' : '')}`,
   ];
-  if (SPLIT_GAME_TYPES.includes(game.type) && game.key !== 'scrap-forge') inspection.push(
+  if (SPLIT_GAME_TYPES.includes(game.type) && !isScrapyardGame(game)) inspection.push(
     '--amount <ape>  Total wager for paytable calculations that depend on the exact stake or split.',
   );
   if (game.key === 'roulette') inspection.push(
@@ -3185,6 +3202,23 @@ function printGameReference(entry, { json = false, bnfOnly = false } = {}) {
     examples.push(
       `${BINARY_NAME} game forge --quote --bet 10 --forges 1 --simulate-from <address>`,
       `${BINARY_NAME} game forge --transaction <play-hash> --reveal <reveal-hash> --vault-reveal <vault-reveal-hash>`,
+    );
+  }
+  if (game.key === 'scrap-magnet') {
+    inspection.push(
+      '--meter  Show both charge meters, their remaining charge, and the common expiry for the current play wallet.',
+      '--limits  Show the six stake tiers and count ceilings recorded on-chain.',
+      '--quote  Read the live wager and VRF fee before sender gas.',
+      '--amount <ape>  Set the total wager, or the budget when used with a stake and no drop count.',
+      '--round <id>  Read drop outcomes, the charge change, Vault pulls, and cash settlement status.',
+      '--transaction <hash>  Inspect a historical play and its receipt.',
+      '--reveal <hash>  Match the play to an ApeVRF reveal. Add --trace for native transfers when supported by the RPC.',
+      '--vault-reveal <hash>  Match a separate Vault draw receipt to --transaction.',
+    );
+    examples.push(
+      `${BINARY_NAME} game magnet --meter --json`,
+      `${BINARY_NAME} game magnet --quote --bet 25 --drops 1 --simulate-from <address>`,
+      `${BINARY_NAME} game magnet --transaction <play-hash> --reveal <reveal-hash> --vault-reveal <vault-reveal-hash>`,
     );
   }
   if (game.key === 'blackjack') inspection.push('--side <ape>  Include a Player side bet in the paytable. A positive side bet requires --amount.');
@@ -3542,45 +3576,71 @@ function getDeprecatedAttemptOptionMessage(optionName, gameEntry = null) {
   return `Option ${optionName} was renamed. ${hint}`;
 }
 
-function normalizeScrapForgePlayArgs(opts, { amountArg, configArgs = [], rawArgs = [] } = {}) {
+function isScrapyardGame(game) {
+  return game?.key === SCRAP_FORGE_GAME.key || game?.key === SCRAP_MAGNET_GAME.key;
+}
+
+function normalizeScrapyardPlayArgs(game, opts, { amountArg, configArgs = [], rawArgs = [] } = {}) {
+  const magnet = game.key === SCRAP_MAGNET_GAME.key;
+  const normalize = magnet ? normalizeScrapMagnetWagerAliases : normalizeScrapForgeWagerAliases;
+  const select = magnet ? getScrapMagnetPlaySelection : getScrapForgePlaySelection;
+  const unit = magnet ? 'drop' : 'forge';
   const incompatible = ['--auto', '--bonus', '--risk', '--grid', '--survive', '--chips', '--shuffle',
     '--cover', '--range', '--cutoff', '--out-range', '--picks', '--numbers',
     '--game-id', '--display', '--side', '--solver', '--solver-max-states', '--solver-timeout-ms', '--tile', '--cashout-after']
     .find((flag) => rawArgsIncludeOption(rawArgs, flag));
-  if (incompatible) throw new Error(`${incompatible} is unavailable for Scrap Forge.`);
+  if (incompatible) throw new Error(`${incompatible} is unavailable for ${game.name}.`);
   if (opts.betStrategy !== undefined && String(opts.betStrategy).trim().toLowerCase() !== 'flat') {
-    throw new Error('Scrap Forge requires a fixed wager and the flat betting strategy.');
+    throw new Error(`${game.name} requires a fixed wager and the flat betting strategy.`);
   }
-  if (configArgs.length > 1) throw new Error('Scrap Forge accepts one positional forge count.');
-  const namedWager = normalizeScrapForgeWagerAliases(opts);
-  const selection = getScrapForgePlaySelection({
+  if (configArgs.length > 1) throw new Error(`${game.name} accepts one positional ${unit} count.`);
+  const namedWager = normalize(opts);
+  const selection = select({
     ...namedWager,
     amount: amountArg ?? namedWager.amount,
     split: configArgs[0] ?? namedWager.split,
   });
   if ((amountArg !== undefined && namedWager.amount !== undefined) || (configArgs[0] !== undefined && namedWager.split !== undefined)) {
-    const named = getScrapForgePlaySelection({
+    const named = select({
       ...namedWager,
       amount: namedWager.amount ?? amountArg,
       split: namedWager.split ?? configArgs[0],
     });
-    if (selection.round_wager_ape !== named.round_wager_ape || selection.forges !== named.forges) {
-      throw new Error('Conflicting positional and named Scrap Forge wager or forge count.');
+    if (selection.round_wager_ape !== named.round_wager_ape || selection[`${unit}s`] !== named[`${unit}s`]) {
+      throw new Error(`Conflicting positional and named ${game.name} wager or ${unit} count.`);
     }
   }
   if ((opts.minBet !== undefined && Number(opts.minBet) > selection.round_wager_ape)
     || (opts.maxBet !== undefined && Number(opts.maxBet) < selection.round_wager_ape)) {
-    throw new Error('Scrap Forge wager is outside the configured --min-bet / --max-bet limits.');
+    throw new Error(`${game.name} wager is outside the configured --min-bet / --max-bet limits.`);
   }
-  opts.split = String(selection.forges);
+  opts.split = String(selection[`${unit}s`]);
   opts.spin = undefined;
   opts.betSplit = undefined;
   opts.bet = undefined;
-  opts.forges = undefined;
+  opts[magnet ? 'drops' : 'forges'] = undefined;
   return String(selection.round_wager_ape);
 }
 
-function formatScrapForgeResultLines(details) {
+function formatScrapyardResultLines(details) {
+  const magnet = details?.magnet_round;
+  if (magnet) {
+    const lines = [
+      `   Drops: ${magnet.outcomes.map(({ outcome }) => outcome).join(', ')}`,
+      `   ${magnet.capsule_class} charge: ${magnet.meter_before.ape} → ${magnet.meter_after.ape} APE. Meter crates: ${magnet.meter_crates}.`,
+    ];
+    if (magnet.vault_draw) {
+      lines.push(`   Vault cash: ${details.vault_cash_payout.ape} APE.`);
+      for (const { listing_id, asset, mark, delivery } of magnet.vault_draw.pulls.filter(({ kind_code }) => kind_code === 1)) {
+        const label = asset ? `${asset.contract} #${asset.token_id}` : `listing ${listing_id}`;
+        lines.push(`   NFT ${label} (${delivery})${mark ? `, Vault mark ${mark.ape} APE` : ''}.`);
+      }
+      if (details.vault_nft_mark_total?.wei !== '0' && details.marked_gross_payout) {
+        lines.push(`   Gross payout with NFT marks: ${details.marked_gross_payout.ape} APE.`);
+      }
+    }
+    return lines;
+  }
   const round = details?.forge_round;
   if (!round) return [];
   const lines = [`   Forges: ${round.outcomes.map(({ outcome }) => outcome).join(', ')}`];
@@ -3596,6 +3656,7 @@ function formatScrapForgeResultLines(details) {
 
 function getAttemptOptionUsageError({ gameEntry = null, rawArgs = [], opts = {} } = {}) {
   if (opts.forges !== undefined && gameEntry?.key !== SCRAP_FORGE_GAME.key) return '--forges is only for Scrap Forge.';
+  if (opts.drops !== undefined && gameEntry?.key !== SCRAP_MAGNET_GAME.key) return '--drops is only for Scrap Magnet.';
   for (const optionName of DEPRECATED_ATTEMPT_OPTIONS) {
     if (rawArgsIncludeOption(rawArgs, optionName)) {
       return getDeprecatedAttemptOptionMessage(optionName, gameEntry);
@@ -4046,6 +4107,12 @@ function validateStatelessPlayTarget({
       gameConfig.amount = String(round_wager_ape);
       gameConfig.stake_per_forge_ape = wager_per_forge_ape;
     }
+    if (fixedGame.key === SCRAP_MAGNET_GAME.key) {
+      const { round_wager_ape, stake_per_drop_ape, capsule_class } = getScrapMagnetPlaySelection({
+        amount: amountInput, split: gameConfig.split,
+      });
+      Object.assign(gameConfig, { amount: String(round_wager_ape), stake_per_drop_ape, capsule_class });
+    }
     const validationAmount = fixedGame.type === 'baccarat' ? amountInput : amountInput ?? '1';
     validateResolvedGameConfig(fixedGame, gameConfig, { amountInput: validationAmount });
   }
@@ -4088,7 +4155,7 @@ const CLASSIC_SLOT_KEYS = Object.freeze([
   'geez-diggerz',
   'sushi-showdown',
 ]);
-const SUBGAME_SLOT_KEYS = Object.freeze(['blizzard-blitz', 'gimboz-galaxy', 'dojo-drop', 'reel-pirates', SCRAP_FORGE_GAME.key]);
+const SUBGAME_SLOT_KEYS = Object.freeze(['blizzard-blitz', 'gimboz-galaxy', 'dojo-drop', 'reel-pirates', SCRAP_FORGE_GAME.key, SCRAP_MAGNET_GAME.key]);
 
 function getGameCatalogGroupId(game) {
   if (game?.type === 'stateful') return 'stateful';
@@ -6149,16 +6216,17 @@ program
   .command('bet')
   .description('Place one manual stateless-game wager')
   .requiredOption('--game <type>', GAME_LIST)
-  .option('--amount <ape>', 'Wager amount (can be inferred in Baccarat and Scrap Forge)')
+  .option('--amount <ape>', 'Wager amount (can be inferred in Baccarat and Scrapyard games)')
   .option('--risk <risk>', 'Risk level for Bear Dice, Blocks, Plinko, Monkey Match, and Primes', '0')
   .option('--grid <grid>', 'Blocks grid: 2x2, 3x3, or 4x4 (default: 3x3)')
   .option('--split <count>', 'Independent attempts for Blocks, Plinko, Primes, Speed Keno, and slots')
   .option('--forges <count>', 'Scrap Forge alias for --split')
+  .option('--drops <count>', 'Scrap Magnet alias for --split')
   .option('--survive <count>', 'All-or-nothing survival attempts for Bear Dice and Blocks')
   .option('--bet-split <ape>', 'Exact APE per independent attempt; single-game sequences require --loop')
   .option('--spin <ape>', SPIN_ALIAS_DESCRIPTION)
   .option('--bonus', 'Blizzard Blitz / Gimboz Galaxy: buy one bonus round; amount is purchase cost, minimum 100 APE')
-  .option('--bet <bet>', 'Roulette or Baccarat bet, or Scrap Forge alias for --bet-split')
+  .option('--bet <bet>', 'Roulette or Baccarat bet, or Scrapyard alias for --bet-split')
   .option('--chips <integer>', 'Roulette chips purchased with the total wager (default: sum in --bet)')
   .option('--shuffle', 'Roulette: random equivalent with identical types, chip counts and joint win probabilities')
   .option('--cover <cover>', 'ApeStrong cover or Gimboz Smash random cover')
@@ -6185,9 +6253,9 @@ program
     if (rejectResilientValueOption(rawCliArgs, { json: true })) {
       return;
     }
-    if (gameEntry?.key === SCRAP_FORGE_GAME.key) {
+    if (isScrapyardGame(gameEntry)) {
       try {
-        opts.amount = normalizeScrapForgePlayArgs(opts, { rawArgs: rawCliArgs });
+        opts.amount = normalizeScrapyardPlayArgs(gameEntry, opts, { rawArgs: rawCliArgs });
       } catch (error) {
         return failPlayValidation(error);
       }
@@ -6349,11 +6417,12 @@ program
   .option('--grid <grid>', 'Blocks grid: 2x2, 3x3, or 4x4 (default: 3x3)')
   .option('--split <count>', 'Independent attempts for Blocks, Plinko, Primes, Speed Keno, and slots')
   .option('--forges <count>', 'Scrap Forge alias for --split')
+  .option('--drops <count>', 'Scrap Magnet alias for --split')
   .option('--survive <count>', 'All-or-nothing survival attempts for Bear Dice and Blocks')
   .option('--bet-split <ape>', 'Exact APE per independent attempt; single-game sequences require --loop')
   .option('--spin <ape>', SPIN_ALIAS_DESCRIPTION)
   .option('--bonus', 'Blizzard Blitz / Gimboz Galaxy: buy one bonus round; amount is purchase cost, minimum 100 APE')
-  .option('--bet <bet>', 'Roulette or Baccarat bet, or Scrap Forge alias for --bet-split')
+  .option('--bet <bet>', 'Roulette or Baccarat bet, or Scrapyard alias for --bet-split')
   .option('--chips <integer>', 'Roulette chips purchased with the total wager (default: sum in --bet)')
   .option('--shuffle', 'Roulette: random equivalent with identical types, chip counts and joint win probabilities')
   .option('--cover <cover>', 'ApeStrong cover or Gimboz Smash random cover')
@@ -6437,6 +6506,7 @@ program
       '--risk',
       '--split',
       '--forges',
+      '--drops',
       '--survive',
       '--balls',
       '--spin',
@@ -6602,9 +6672,9 @@ program
       }
     }
 
-    if (fixedGame?.key === SCRAP_FORGE_GAME.key) {
+    if (isScrapyardGame(fixedGame)) {
       try {
-        amountInput = normalizeScrapForgePlayArgs(opts, {
+        amountInput = normalizeScrapyardPlayArgs(fixedGame, opts, {
           amountArg, configArgs: normalizedConfigArgs, rawArgs: process.argv.slice(2),
         });
         normalizedConfigArgs = [];
@@ -6960,7 +7030,7 @@ program
 
       // Determine wager (betOverride from betting strategy takes precedence in loop mode)
       let wagerApe;
-      if (fixedGame?.key === SCRAP_FORGE_GAME.key) {
+      if (isScrapyardGame(fixedGame)) {
         wagerApe = Number(amountInput);
         if (wagerApe > availableApe || (betOverride !== null && betOverride < wagerApe)) {
           return { shouldStop: true, reason: 'insufficient_balance', counted: false, completed: false };
@@ -7258,7 +7328,7 @@ program
         };
       }
 
-      const wagerApeString = gameEntry.key === SCRAP_FORGE_GAME.key ? amountInput
+      const wagerApeString = isScrapyardGame(gameEntry) ? amountInput
         : loopBetSplitPlan?.amount ?? spinPlan?.amount ?? (amountInput && (betOverride === null || (betStrategyName === 'flat' && Number(betOverride) === Number(amountInput)))
         ? normalizeWagerAmount(amountInput)
         : formatApeAmount(wagerApe));
@@ -7477,8 +7547,8 @@ program
               ? formatBearDiceResultLines(playResponse.result.details)
               : (playResponse.game === 'glyde-or-crash'
                   ? formatGlydeOrCrashResultLines(playResponse.result.details)
-                  : playResponse.game === SCRAP_FORGE_GAME.key
-                    ? formatScrapForgeResultLines(playResponse.result.details)
+                  : isScrapyardGame(gameEntry)
+                    ? formatScrapyardResultLines(playResponse.result.details)
                     : []);
 
             console.log(outcomeLine);
@@ -8733,24 +8803,26 @@ program
   .description('Show metadata, grammar, the paytable, or wager limits for one game')
   .option('--json', 'JSON output')
   .option('--paytable', 'Show the selected game paytable without playing')
-  .option('--limits', 'Show live Baccarat or published Scrap Forge wager limits')
-  .option('--transaction <hash>', 'Inspect a historical Scrap Forge submission via ApeChain RPC')
-  .option('--reveal <hash>', 'Match a Scrap Forge submission to an ApeVRF reveal receipt')
+  .option('--limits', 'Show live Baccarat or published Scrapyard wager limits')
+  .option('--transaction <hash>', 'Inspect a historical Scrapyard submission via ApeChain RPC')
+  .option('--reveal <hash>', 'Match a Scrapyard submission to an ApeVRF reveal receipt')
   .option('--vault-reveal <hash>', 'Match a separate reveal receipt to the round’s Vault request')
-  .option('--trace', 'Read native APE transfers in a matching Scrap Forge reveal via a tracing RPC')
-  .option('--quote', 'Read the live Scrap Forge wager and VRF quote before gas')
-  .option('--simulate-from <address>', 'With --quote, simulate the Scrap Forge play using a public sender address')
-  .option('--round <id>', 'Read a Scrap Forge round and linked Vault draw using its decimal ID')
+  .option('--trace', 'Read native APE transfers in a matching Scrapyard reveal via a tracing RPC')
+  .option('--quote', 'Read the live Scrapyard wager and VRF quote before gas')
+  .option('--simulate-from <address>', 'With --quote, simulate a Scrapyard play using a public sender address')
+  .option('--round <id>', 'Read a Scrapyard round and linked Vault draw using its decimal ID')
+  .addOption(new Option('--meter [address]', 'Show both Scrap Magnet charge meters').hideHelp())
   .option('--risk <risk>', 'Risk or difficulty used by play')
   .option('--grid <grid>', 'Blocks grid used by play')
   .option('--split <count>', 'Independent split count used by play')
   .option('--forges <count>', 'Scrap Forge alias for --split')
+  .option('--drops <count>', 'Scrap Magnet alias for --split')
   .option('--survive <count>', 'Compounding survival count used by play')
   .option('--bet-split <ape>', 'Exact APE per independent attempt; single-game sequences require --loop')
   .option('--spin <ape>', SPIN_ALIAS_DESCRIPTION)
   .option('--bonus', 'Blizzard Blitz / Gimboz Galaxy: buy one bonus round; amount is purchase cost, minimum 100 APE')
   .option('--picks <count>', 'Keno pick count used by play')
-  .option('--bet <bet>', 'Roulette or Baccarat bet, or Scrap Forge alias for --bet-split')
+  .option('--bet <bet>', 'Roulette or Baccarat bet, or Scrapyard alias for --bet-split')
   .option('--chips <integer>', 'Roulette chips purchased with the total wager (default: sum in --bet)')
   .option('--shuffle', 'Roulette: random equivalent with identical types, chip counts and joint win probabilities')
   .option('--cover <cover>', 'ApeStrong or Gimboz Smash cover')
@@ -8772,61 +8844,100 @@ program
     }
     const [matchedCatalogEntry] = matches;
     const paytableOnlyOption = [
-      ['risk', '--risk'], ['grid', '--grid'], ['split', '--split'], ['forges', '--forges'],
+      ['risk', '--risk'], ['grid', '--grid'], ['split', '--split'], ['forges', '--forges'], ['drops', '--drops'],
       ['survive', '--survive'], ['betSplit', '--bet-split'], ['spin', '--spin'], ['bonus', '--bonus'], ['picks', '--picks'],
       ['bet', '--bet'], ['chips', '--chips'], ['shuffle', '--shuffle'], ['cover', '--cover'], ['range', '--range'],
       ['outRange', '--out-range'], ['cutoff', '--cutoff'],
       ['amount', '--amount'], ['side', '--side'],
     ].find(([key]) => opts[key] !== undefined)?.[1];
 
-    const forgeInspection = opts.transaction !== undefined || opts.reveal !== undefined || opts.vaultReveal !== undefined || opts.trace;
-    const forgeRound = opts.round !== undefined;
+    const inspectionRequested = opts.transaction !== undefined || opts.reveal !== undefined || opts.vaultReveal !== undefined || opts.trace;
+    const roundRequested = opts.round !== undefined;
     const simulation = opts.simulateFrom !== undefined;
     const isForge = matchedCatalogEntry?.key === SCRAP_FORGE_GAME.key;
-    if (forgeInspection || forgeRound || opts.quote || simulation || (isForge && (!opts.paytable || opts.limits))) {
+    const isMagnet = matchedCatalogEntry?.key === SCRAP_MAGNET_GAME.key;
+    const isMeter = opts.meter !== undefined;
+    if (isMeter || inspectionRequested || roundRequested || opts.quote || simulation
+      || ((isForge || isMagnet) && (!opts.paytable || opts.limits))) {
       try {
-        if (!isForge) throw new Error('These inspection options are supported for Scrap Forge.');
+        if (isMeter && !isMagnet) throw new Error('--meter is only for Scrap Magnet.');
+        if (!isForge && !isMagnet) throw new Error('These inspection options are supported for Scrap Forge and Scrap Magnet.');
+        const game = isMagnet ? SCRAP_MAGNET_GAME : SCRAP_FORGE_GAME;
         if (simulation && !opts.quote) throw new Error('--simulate-from requires --quote.');
-        if ([opts.limits, opts.paytable, forgeInspection, forgeRound, opts.quote].filter(Boolean).length > 1) {
-          throw new Error('Scrap Forge accepts one of --limits, --transaction, --paytable, --round, or --quote per command.');
+        if ([opts.limits, opts.paytable, inspectionRequested, roundRequested, opts.quote, isMeter].filter(Boolean).length > 1) {
+          const actions = isMagnet ? '--limits, --transaction, --paytable, --round, --quote, or --meter'
+            : '--limits, --transaction, --paytable, --round, or --quote';
+          throw new Error(`${game.name} accepts one of ${actions} per command.`);
         }
-        if (paytableOnlyOption && !opts.quote) throw new Error('Scrap Forge wager options require --paytable or --quote.');
-        if (opts.quote) {
-          const unrelated = Object.keys(opts).find((key) => opts[key] !== undefined && !['json', 'quote', 'simulateFrom', 'spin', 'betSplit', 'bet', 'amount', 'split', 'forges'].includes(key));
-          if (unrelated) throw new Error(`Invalid quote option: --${unrelated.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}.`);
-          const selection = getScrapForgeSelection(opts);
-          if (!selection) throw new Error('--quote requires --bet or both --amount and --forges.');
-          const sender = simulation ? parseScrapForgeSimulationSender(opts.simulateFrom) : null;
+        if (paytableOnlyOption && !opts.quote) throw new Error(`${game.name} wager options require --paytable or --quote.`);
+        if (isMeter) {
+          const address = opts.meter === true ? getWalletAddress() : opts.meter;
+          if (!address) throw new Error(`No wallet found. Run: ${BINARY_NAME} install`);
+          const player = parseScrapMagnetAddress(address);
           const { publicClient } = createClients();
-          const quote = sender ? await simulateScrapForge(publicClient, selection, sender) : await quoteScrapForge(publicClient, selection);
+          const result = await readScrapMagnetMeter(publicClient, player);
+          const expiry = result.expires_at_utc?.replace('T', ' ').replace(/\.(\d)\d{2}Z$/, '.$1 UTC');
+          if (opts.json) console.log(JSON.stringify(result));
+          else console.log([
+            `Scrap Magnet charge meters for ${result.player}`,
+            `Standard  ${result.standard.charge.ape} / ${result.standard.threshold.ape} APE charge · ${result.standard.remaining.ape} APE remaining`,
+            `Premium   ${result.premium.charge.ape} / ${result.premium.threshold.ape} APE charge · ${result.premium.remaining.ape} APE remaining`,
+            `Common expiry  ${expiry ?? 'none'}`,
+          ].join('\n'));
+        } else if (opts.quote) {
+          const allowed = ['json', 'quote', 'simulateFrom', 'betSplit', 'bet', 'amount', 'split', ...(isMagnet ? ['drops'] : ['forges', 'spin'])];
+          const unrelated = Object.keys(opts).find((key) => opts[key] !== undefined && !allowed.includes(key));
+          if (unrelated) throw new Error(`Invalid quote option: --${unrelated.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}.`);
+          const selection = isMagnet ? getScrapMagnetPlaySelection(opts) : getScrapForgeSelection(opts);
+          if (!selection) throw new Error('--quote requires --bet or both --amount and --forges.');
+          const parseSender = isMagnet ? parseScrapMagnetAddress : parseScrapForgeSimulationSender;
+          const sender = simulation ? parseSender(opts.simulateFrom) : null;
+          const simulate = isMagnet ? simulateScrapMagnet : simulateScrapForge;
+          const readQuote = isMagnet ? quoteScrapMagnet : quoteScrapForge;
+          const { publicClient } = createClients();
+          const quote = sender ? await simulate(publicClient, selection, sender) : await readQuote(publicClient, selection);
           if (opts.json) console.log(JSON.stringify(quote));
           else {
-            console.log(`Scrap Forge quote at block ${quote.block_number}: ${quote.wager.ape} APE wager + ${quote.vrf_fee.ape} APE VRF = ${quote.transaction_value.ape} APE before sender gas.`);
+            console.log(`${game.name} quote at block ${quote.block_number}: ${quote.wager.ape} APE wager + ${quote.vrf_fee.ape} APE VRF = ${quote.transaction_value.ape} APE before sender gas.`);
             if (quote.simulation) console.log(`Read-only play simulation succeeded from ${quote.simulation.from}.`);
           }
-        } else if (forgeRound) {
+        } else if (roundRequested) {
           const id = parseScrapForgeRoundId(opts.round);
           const { publicClient } = createClients();
-          const settlement = await readScrapForgeSettlement(publicClient, id);
-          if (!settlement.player) throw new Error('Scrap Forge round not found.');
+          const readSettlement = isMagnet ? readScrapMagnetSettlement : readScrapForgeSettlement;
+          const settlement = await readSettlement(publicClient, id);
+          if (!settlement.player) throw new Error(`${game.name} round not found.`);
+          const round = settlement.details[isMagnet ? 'magnet_round' : 'forge_round'];
           console.log(JSON.stringify({
-            ...settlement.details.forge_round,
-            settlement_status: settlement.hasEnded ? 'complete' : 'pending',
+            ...round,
+            settlement_status: round.settlement_status ?? (settlement.hasEnded ? 'complete' : 'pending'),
             cash_payout: settlement.hasEnded
               ? { wei: settlement.payoutWei.toString(), ape: formatEther(settlement.payoutWei) } : null,
+            ...(isMagnet ? { vault_nft_mark_total: settlement.details.vault_nft_mark_total ?? null,
+              marked_gross_payout: settlement.details.marked_gross_payout ?? null } : {}),
           }, null, opts.json ? 0 : 2));
-        } else if (forgeInspection) {
+        } else if (inspectionRequested) {
           if (opts.transaction === undefined) throw new Error('--reveal, --vault-reveal, and --trace require --transaction.');
           if (opts.trace && opts.reveal === undefined) throw new Error('--trace requires --reveal.');
           validateScrapForgeTransactionHash(opts.transaction);
           if (opts.reveal !== undefined) validateScrapForgeTransactionHash(opts.reveal, '--reveal');
           if (opts.vaultReveal !== undefined) validateScrapForgeTransactionHash(opts.vaultReveal, '--vault-reveal');
           const { publicClient } = createClients();
-          const submission = await inspectScrapForgeSubmission(publicClient, opts.transaction, {
+          const inspect = isMagnet ? inspectScrapMagnetSubmission : inspectScrapForgeSubmission;
+          const submission = await inspect(publicClient, opts.transaction, {
             revealHash: opts.reveal, vaultRevealHash: opts.vaultReveal, trace: opts.trace,
           });
           console.log(opts.json ? JSON.stringify(submission) : Object.entries(submission)
             .map(([key, value]) => `${key}: ${typeof value === 'object' && value !== null ? JSON.stringify(value) : value}`).join('\n'));
+        } else if (opts.limits && isMagnet) {
+          const limits = getScrapMagnetLimits();
+          if (opts.json) console.log(JSON.stringify(limits));
+          else {
+            console.log(`Scrap Magnet wager limits at block ${limits.block_number}, before VRF and gas.`);
+            for (const tier of limits.tiers) {
+              console.log(`  ${tier.capsule_class} · ${tier.stake_per_drop_ape} APE/drop · 1–${tier.max_drops} drops · up to ${tier.max_round_wager_ape} APE`);
+            }
+          }
         } else if (opts.limits) {
           const limits = getScrapForgeLimits();
           if (opts.json) console.log(JSON.stringify(limits));
@@ -8852,7 +8963,7 @@ program
       try {
         const game = resolveGame(matchedCatalogEntry?.key || name);
         if (opts.paytable || paytableOnlyOption) throw new Error('--limits is separate from --paytable and its options.');
-        if (game?.type !== 'baccarat') throw new Error('--limits is supported for Baccarat and Scrap Forge.');
+        if (game?.type !== 'baccarat') throw new Error('--limits is supported for Baccarat, Scrap Forge, and Scrap Magnet.');
         const { publicClient } = createClients();
         const limits = await getBaccaratWagerLimits(publicClient, game.contract);
         if (opts.json) console.log(JSON.stringify(limits));

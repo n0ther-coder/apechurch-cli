@@ -17,6 +17,7 @@
  */
 import { ROULETTE_BNF } from './lib/roulette-layout.js';
 import { SCRAP_FORGE_GAME } from './lib/games/scrap-forge.js';
+import { SCRAP_MAGNET_GAME } from './lib/games/scrap-magnet.js';
 import {
   APESTRONG_CONTRACT,
   BACCARAT_CONTRACT,
@@ -754,6 +755,7 @@ export const GAME_REGISTRY = [
   },
 
   SCRAP_FORGE_GAME,
+  SCRAP_MAGNET_GAME,
   // ===========================================================================
   // DOJO DROP - Blades, persistent bonus drops, and column chests
   // ===========================================================================
