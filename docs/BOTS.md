@@ -335,7 +335,14 @@ Every bot should support:
 Unless a bot has more specific implementation instructions, and documents those instructions in both its README and inline help, every bot should also accept the standard loop controls below:
 
 - `--max-balance <ape>` and `--min-balance <ape>`: absolute wallet balance thresholds for the complete bot run. Bots should forward these exact absolute values to every CLI play and nested bot call so execution can stop inside a child ladder as soon as the wallet crosses either boundary.
-- `--min-profit <ape|n%>` / `--take-profit` and `--max-loss <ape|n%>` / `--stop-loss`: net PnL Profit guards for the complete run. Percentages use its actual cumulative wager. They do not derive wallet thresholds.
+- `--min-profit <ape|n%>` / `--take-profit` checks settled net PnL.
+- `--max-loss <ape|n%>` / `--stop-loss` blocks the next wager if its minimum
+  payout could take gross PnL strictly below the loss limit. A percentage uses
+  settled stake plus the next stake. The loss check excludes transaction costs.
+  A bot registers its limit and settled gross wager and payout totals through
+  `ctx.setWagerLossLimit(maxLoss, getTotals)`. Calls through the runtime carry
+  the limit into children. A JSON child that stops may still return settled
+  economics from earlier wagers, which the caller should account for.
 - `--bankroll <ape>`: alias for `--max-loss`, used by bots or strategies that express their loss budget as bankroll instead of max loss.
 - `--bankroll-stop <ape>`: shared residual-capital stop, available in every cap-capable context, with or without a cap. It accepts exact nonnegative APE, stops at equality, and does not reduce the sizing basis.
 - `--bankroll-cap <ape>`: shared allocation cap and net-capital profit exit. It is available wherever `--bankroll` is supported. It may be used alone, with a wallet floor, or with an independent loss budget. See the runtime contract below.

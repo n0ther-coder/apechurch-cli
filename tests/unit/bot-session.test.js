@@ -300,29 +300,16 @@ describe('Bot Session Helpers', () => {
         '3',
         '--giveback-profit',
         '4',
-        '--max-loss',
-        '8',
         '--resilient',
       ],
     );
   });
 
-  it('detects standard bot gross P&L loop conditions', () => {
+  it('evaluates routine limits independently of the prospective wager check', () => {
     const parsed = parseStandardBotArgs(['--max-loss', '2', '--max-routines', '3']);
-
-    assert.deepStrictEqual(
-      getStandardBotLoopCondition({
-        loopControls: parsed.loopControls,
-        totalPnlWei: -3n * 10n ** 18n,
-        executions: 2,
-      }),
-      {
-        kind: 'max_loss',
-        threshold_ape: '2',
-        pnl_ape: '-3',
-        executions: 2,
-      },
-    );
+    assert.equal(getStandardBotLoopCondition({
+      loopControls: parsed.loopControls, totalPnlWei: -3n * 10n ** 18n, executions: 2,
+    }), null);
 
     assert.deepStrictEqual(
       getStandardBotLoopCondition({

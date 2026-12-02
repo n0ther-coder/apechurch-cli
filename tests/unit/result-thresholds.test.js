@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseEther } from 'viem';
-import { normalizePnlThreshold, pnlThresholdWei } from '../../lib/result-thresholds.js';
+import { getProspectiveMaxLossCondition, normalizePnlThreshold, pnlThresholdWei } from '../../lib/result-thresholds.js';
 import { getStandardBotLoopCondition, getSettledPlayEconomics, createStandardBotLoopState } from '../../lib/bots/session.js';
 import { getSingleGameLoopTerminalCondition } from '../../lib/loop-conditions.js';
 
@@ -24,10 +24,24 @@ describe('net result thresholds', () => {
       totalWagerWei: parseEther('100'), totalPnlWei: parseEther('-1'),
       currentBalanceApe: '5000', startingBalanceApe: '100' }), null);
   });
-  it('uses actual cumulative wager for a percentage session limit', () => {
-    const condition = getStandardBotLoopCondition({ loopControls: { maxLoss: '20%' },
-      totalWagerWei: parseEther('50'), totalPnlWei: parseEther('-10'), executions: 2 });
-    assert.equal(condition.kind, 'max_loss');
+  it('checks gross exposure against a percentage of settled and next wagers', () => {
+    const check = (totalPayoutWei) => getProspectiveMaxLossCondition({
+      maxLoss: '20%', totalWagerWei: parseEther('50'), totalPayoutWei,
+      nextWagerWei: parseEther('10'), minimumPayoutWei: parseEther('5'),
+    });
+    const equality = parseEther('43');
+    assert.equal(check(equality + 1n), null);
+    assert.equal(check(equality), null);
+    assert.equal(check(equality - 1n).kind, 'max_loss');
+    assert.equal(check(equality - 1n).threshold_ape, '12');
+  });
+  it('allows the exact gross limit even with settled fees or a nonzero minimum payout', () => {
+    const check = (nextWagerWei) => getProspectiveMaxLossCondition({
+      maxLoss: '15', totalWagerWei: parseEther('7'), totalPayoutWei: parseEther('1'),
+      nextWagerWei, minimumPayoutWei: parseEther('1'),
+    });
+    assert.equal(check(parseEther('10')), null);
+    assert.equal(check(parseEther('10') + 1n).kind, 'max_loss');
   });
   it('rejects a settled version-2 result with unknown costs before another decision', () => {
     assert.throws(() => getSettledPlayEconomics({ status: 'complete', accounting_version: 2,

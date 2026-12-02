@@ -168,6 +168,7 @@ import {
   getRemainingBankrollApe,
   getSingleGameLoopTerminalCondition,
   parseLoopTerminalOptions,
+  readWagerLossLimit,
 } from '../lib/loop-conditions.js';
 import {
   getWallet,
@@ -226,6 +227,7 @@ import { configGetters, playGame, resolveGame } from '../lib/games/index.js';
 import { parseGamePayloadOverrides } from '../lib/games/base.js';
 import { SPLIT_GAME_TYPES, getBetSplitValue, getBetSplitOptionName, isLoopBetSplit, resolveLoopBetSplit, validateSpinUsage, resolveSpinWager, resolveLiveSpinWager, applySpinConfig } from '../lib/split-spin.js';
 import { formatGamePaytable, getGamePaytable } from '../lib/game-paytable.js';
+import { formatMaxLossStop, inheritedWagerLossLimits, withWagerLossLimits, withWagerLossTotals } from '../lib/result-thresholds.js';
 import { getBaccaratWagerLimits, inferBaccaratWager, parseBaccaratBet } from '../lib/games/baccarat.js';
 import { resolveBearDiceConfig } from '../lib/games/beardice.js';
 import { getBlocksGridLabel, parseBlocksGrid } from '../lib/games/blocks.js';
@@ -542,14 +544,14 @@ const PLAY_SHARED_OPTION_LINES = Object.freeze([
   '--max-games <count>     Stop after N games',
   '--max-balance <ape>     Stop when balance reaches the target',
   '--min-profit <ape-or-percent>  Net session profit guard; --take-profit alias',
-  '--stop-loss <ape-or-percent>   Alias for net --max-loss',
+  '--stop-loss <ape-or-percent>   Alias for the prospective gross --max-loss',
   '--target-x <x>          Latest-game gross P/W target, e.g. 2x (max 2 decimals)',
   '--target-profit <ape-or-percent>   Net profit: APE on latest game; whole % on cumulative session',
   '--retrace <ape-or-percent>         Net loss: APE on latest game; whole % on cumulative session',
   '--recover-loss <ape-or-percent>    Arm at -<ape> net P&L; stop at break-even/profit',
   '--giveback-profit <ape-or-percent> Arm at +<ape> net P&L; stop at break-even/loss',
   '--min-balance <ape>       Stop when balance drops to the threshold',
-  '--max-loss <ape-or-percent>        Stop when net session PnL reaches the loss limit',
+  '--max-loss <ape-or-percent>        Stop before the next wager could exceed the gross loss limit',
   '--bankroll <ape>        Alias for --max-loss',
   '--bankroll-cap <ape>    Cap allocated bankroll; exit when net capital exceeds it',
   '--bankroll-stop <ape>   Stop when remaining net bankroll is at or below it',
@@ -605,7 +607,7 @@ const LOOP_HELP_OPTION_LINES = Object.freeze([
   '--recover-loss <ape-or-percent>    Arm at -<ape> net P&L; stop at break-even/profit',
   '--giveback-profit <ape-or-percent> Arm at +<ape> net P&L; stop at break-even/loss',
   '--min-balance <ape>       Stop when wallet balance drops to this absolute threshold',
-  '--max-loss <ape-or-percent>        Stop when net session PnL reaches this loss',
+  '--max-loss <ape-or-percent>        Stop before the next wager could exceed the gross loss limit',
   '--bankroll <ape>        Alias for --max-loss',
   '--bankroll-cap <ape>    Cap allocated bankroll; exit when net capital exceeds it',
   '--bankroll-stop <ape>   Stop when remaining net bankroll is at or below it',
@@ -6456,7 +6458,7 @@ program
   .option('--max-games <count>', 'Stop after N games (use with --loop)')
   .option('--max-balance <ape>', 'Stop when balance reaches this amount (use with --loop)')
   .option('--take-profit <ape-or-percent>', 'Stop at this net PnL (alias for --min-profit)')
-  .option('--stop-loss <ape-or-percent>', 'Stop at this net PnL loss (alias for --max-loss)')
+  .option('--stop-loss <ape-or-percent>', 'Alias for the prospective gross --max-loss')
   .option('--min-profit <ape-or-percent>', 'Stop when net session PnL reaches +this amount or better (use with --loop)')
   .option('--target-x <x>', 'Latest-game gross P/W target, e.g. 2x (max 2 decimals)')
   .option('--target-profit <ape-or-percent>', 'Net profit: APE on latest game; whole % on cumulative session')
@@ -6464,7 +6466,7 @@ program
   .option('--recover-loss <ape-or-percent>', 'Arm when net session PnL reaches -<ape>; stop at break-even/profit (use with --loop)')
   .option('--giveback-profit <ape-or-percent>', 'Arm when net session PnL reaches +<ape>; stop at break-even/loss (use with --loop)')
   .option('--min-balance <ape>', 'Stop when balance drops to this amount (use with --loop)')
-  .option('--max-loss <ape-or-percent>', 'Stop when net session PnL reaches -this amount or worse (use with --loop)')
+  .option('--max-loss <ape-or-percent>', 'Stop before the next wager could exceed the gross loss limit')
   .option('--bankroll <ape>', 'Alias for --max-loss')
   .option('--bankroll-cap <ape>', 'Cap allocated bankroll; exit after a settled result exceeds it')
   .option('--bankroll-stop <ape>', 'Stop when remaining net bankroll is at or below this amount')
@@ -6935,10 +6937,14 @@ program
       if (recoverLoss) console.log(`   🛟 Recover-loss: ${recoverLoss} APE drawdown`);
       if (givebackProfit) console.log(`   📉 Giveback-profit: ${givebackProfit} APE run-up`);
       if (minBalance) console.log(`   🛑 Minimum balance: ${minBalance} APE`);
-      if (maxLoss) console.log(`   🛑 Max-loss: ${maxLoss} APE net session PnL`);
+      if (maxLoss) console.log(`   🛑 Max-loss: ${maxLoss}${typeof maxLoss === "number" ? " APE" : ""} gross loss before the next wager`);
       if (maxGames) console.log(`   🏁 Max games: ${maxGames}`);
       console.log('─'.repeat(50));
     }
+
+    const wagerLossLimits = inheritedWagerLossLimits();
+    const wagerLossLimit = readWagerLossLimit(opts);
+    if (wagerLossLimit !== null) wagerLossLimits.push({ maxLoss: wagerLossLimit });
 
     async function playOnce(betOverride = null) {
       const state = loadState();
@@ -7430,7 +7436,7 @@ program
       }
 
       try {
-        const playResponse = await playGame({
+        const playResponse = await withWagerLossLimits(withWagerLossTotals(wagerLossLimits, loopStats.grossTotals), () => playGame({
           account,
           game: gameEntry.key,
           amountApe: wagerApeString,
@@ -7468,7 +7474,16 @@ program
           xUserRandomWord: opts.xUserRandomWord,
           gpPerApe,
           resilient: Boolean(opts.resilient),
-        });
+        }));
+        if (playResponse.loop_control?.kind === 'max_loss') {
+          const condition = playResponse.loop_control;
+          if (!opts.json) console.log(formatMaxLossStop(condition));
+          else if (!loopMode) {
+            console.log(JSON.stringify({ game: gameEntry.key, ...playResponse,
+              ...aggregateEconomicsPayloads([]) }));
+          }
+          return { shouldStop: true, counted: false, completed: false, loopControl: condition };
+        }
 
         // Update state based on result
         state.lastPlay = Date.now();
@@ -7646,6 +7661,7 @@ program
       let lastPlayedConfig = fixedGame ? { ...positionalConfig } : null;
       const loopGamePayloads = [];
       let loopError = null;
+      let wagerLossStop = null;
       try {
       while (true) {
         if (loopBetSplitPlan && loopBetSplitSpentWei + loopBetSplitPlan.wagerWei > loopBetSplitPlan.budgetWei) {
@@ -7759,6 +7775,7 @@ program
         }
         
         const result = await playOnce(nextBet);
+        wagerLossStop = result.loopControl ?? null;
         pendingLoopPlay = result.pendingPayload ?? null;
         if (loopBetSplitPlan && (result.gameResult || pendingLoopPlay)) loopBetSplitSpentWei += loopBetSplitPlan.wagerWei;
         if (result.error || result.reason === 'invalid_config') {
@@ -7940,7 +7957,7 @@ program
             pnl_ape: economics.pnl_ape,
             won: netResultApe > 0,
           } : null,
-          loop_control: completedGames > 0 ? null : { kind: 'no_completed_loop_games' },
+          loop_control: wagerLossStop ?? (completedGames > 0 ? null : { kind: 'no_completed_loop_games' }),
         }));
       }
     } else {
@@ -9187,7 +9204,7 @@ LOOP OPTIONS
   --recover-loss <ape-or-percent>    Arm at -<ape> net P&L; stop at break-even/profit
   --giveback-profit <ape-or-percent> Arm at +<ape> net P&L; stop at break-even/loss
   --min-balance <ape>       Stop when balance drops to limit
-  --max-loss <ape-or-percent>        Stop when net session PnL reaches the loss limit
+  --max-loss <ape-or-percent>        Stop before the next wager could exceed the gross loss limit
   --bankroll <ape>        Alias for --max-loss
   --bankroll-cap <ape> Cap allocated bankroll; exit when net capital exceeds it
   --bankroll-stop <ape> Stop when remaining net bankroll is at or below it
@@ -9329,8 +9346,8 @@ ${'─'.repeat(70)}
                        Example: --min-balance 50 (stop if you hit 50 APE)
 
   --max-loss <ape-or-percent> / --bankroll <ape>
-                       Stop when net session PnL reaches -<ape> or worse
-                       Example: --bankroll 20 (stop at -20 APE net session PnL)
+                       Stop before the next wager could exceed this gross loss
+                       Equality is allowed. Percentages include the next wager.
                        
   --max-games <n>      Stop after exactly N games
                        Example: --max-games 100 (play 100 games then stop)
@@ -9403,7 +9420,7 @@ ${'─'.repeat(70)}
     • Returning to break-even/profit after --recover-loss is armed
     • Returning to break-even/loss after --giveback-profit is armed
     • Hitting --min-balance floor
-    • Hitting --max-loss net session PnL
+    • The next wager would exceed --max-loss in the worst gross outcome
     • Completing --max-games
     • Balance too low for minimum bet
     • Ctrl+C (manual interrupt)
@@ -10916,7 +10933,7 @@ program
   .option('--max-games <count>', 'Stop after N games (use with --loop)')
   .option('--max-balance <ape>', 'Stop when balance reaches this amount (use with --loop)')
   .option('--take-profit <ape-or-percent>', 'Stop at this net PnL (alias for --min-profit)')
-  .option('--stop-loss <ape-or-percent>', 'Stop at this net PnL loss (alias for --max-loss)')
+  .option('--stop-loss <ape-or-percent>', 'Alias for the prospective gross --max-loss')
   .option('--min-profit <ape-or-percent>', 'Stop when net session PnL reaches +this amount or better (use with --loop)')
   .option('--target-x <x>', 'Latest-game gross P/W target, e.g. 2x (max 2 decimals)')
   .option('--target-profit <ape-or-percent>', 'Net profit: APE on latest game; whole % on cumulative session')
@@ -10924,7 +10941,7 @@ program
   .option('--recover-loss <ape-or-percent>', 'Arm when net session PnL reaches -<ape>; stop at break-even/profit (use with --loop)')
   .option('--giveback-profit <ape-or-percent>', 'Arm when net session PnL reaches +<ape>; stop at break-even/loss (use with --loop)')
   .option('--min-balance <ape>', 'Stop when balance drops to this amount (use with --loop)')
-  .option('--max-loss <ape-or-percent>', 'Stop when net session PnL reaches -this amount or worse (use with --loop)')
+  .option('--max-loss <ape-or-percent>', 'Stop before the next wager could exceed the gross loss limit')
   .option('--bankroll <ape>', 'Alias for --max-loss')
   .option('--bankroll-cap <ape>', 'Cap allocated bankroll; exit after a settled result exceeds it')
   .option('--bankroll-stop <ape>', 'Stop when remaining net bankroll is at or below this amount')
@@ -10961,7 +10978,7 @@ program
   .option('--max-games <count>', 'Stop after N games (use with --loop)')
   .option('--max-balance <ape>', 'Stop when balance reaches this amount (use with --loop)')
   .option('--take-profit <ape-or-percent>', 'Stop at this net PnL (alias for --min-profit)')
-  .option('--stop-loss <ape-or-percent>', 'Stop at this net PnL loss (alias for --max-loss)')
+  .option('--stop-loss <ape-or-percent>', 'Alias for the prospective gross --max-loss')
   .option('--min-profit <ape-or-percent>', 'Stop when net session PnL reaches +this amount or better (use with --loop)')
   .option('--target-x <x>', 'Latest-game gross P/W target, e.g. 2x (max 2 decimals)')
   .option('--target-profit <ape-or-percent>', 'Net profit: APE on latest game; whole % on cumulative session')
@@ -10969,7 +10986,7 @@ program
   .option('--recover-loss <ape-or-percent>', 'Arm when net session PnL reaches -<ape>; stop at break-even/profit (use with --loop)')
   .option('--giveback-profit <ape-or-percent>', 'Arm when net session PnL reaches +<ape>; stop at break-even/loss (use with --loop)')
   .option('--min-balance <ape>', 'Stop when balance drops to this amount (use with --loop)')
-  .option('--max-loss <ape-or-percent>', 'Stop when net session PnL reaches -this amount or worse (use with --loop)')
+  .option('--max-loss <ape-or-percent>', 'Stop before the next wager could exceed the gross loss limit')
   .option('--bankroll <ape>', 'Alias for --max-loss')
   .option('--bankroll-cap <ape>', 'Cap allocated bankroll; exit after a settled result exceeds it')
   .option('--bankroll-stop <ape>', 'Stop when remaining net bankroll is at or below this amount')
@@ -11005,7 +11022,7 @@ program
   .option('--max-games <count>', 'Stop after N games (use with --loop)')
   .option('--max-balance <ape>', 'Stop when balance reaches this amount (use with --loop)')
   .option('--take-profit <ape-or-percent>', 'Stop at this net PnL (alias for --min-profit)')
-  .option('--stop-loss <ape-or-percent>', 'Stop at this net PnL loss (alias for --max-loss)')
+  .option('--stop-loss <ape-or-percent>', 'Alias for the prospective gross --max-loss')
   .option('--min-profit <ape-or-percent>', 'Stop when net session PnL reaches +this amount or better (use with --loop)')
   .option('--target-x <x>', 'Latest-game gross P/W target, e.g. 2x (max 2 decimals)')
   .option('--target-profit <ape-or-percent>', 'Net profit: APE on latest game; whole % on cumulative session')
@@ -11013,7 +11030,7 @@ program
   .option('--recover-loss <ape-or-percent>', 'Arm when net session PnL reaches -<ape>; stop at break-even/profit (use with --loop)')
   .option('--giveback-profit <ape-or-percent>', 'Arm when net session PnL reaches +<ape>; stop at break-even/loss (use with --loop)')
   .option('--min-balance <ape>', 'Stop when balance drops to this amount (use with --loop)')
-  .option('--max-loss <ape-or-percent>', 'Stop when net session PnL reaches -this amount or worse (use with --loop)')
+  .option('--max-loss <ape-or-percent>', 'Stop before the next wager could exceed the gross loss limit')
   .option('--bankroll <ape>', 'Alias for --max-loss')
   .option('--bankroll-cap <ape>', 'Cap allocated bankroll; exit after a settled result exceeds it')
   .option('--bankroll-stop <ape>', 'Stop when remaining net bankroll is at or below this amount')
@@ -11047,7 +11064,7 @@ program
   .option('--max-games <count>', 'Stop after N games (use with --loop)')
   .option('--max-balance <ape>', 'Stop when balance reaches this amount (use with --loop)')
   .option('--take-profit <ape-or-percent>', 'Stop at this net PnL (alias for --min-profit)')
-  .option('--stop-loss <ape-or-percent>', 'Stop at this net PnL loss (alias for --max-loss)')
+  .option('--stop-loss <ape-or-percent>', 'Alias for the prospective gross --max-loss')
   .option('--min-profit <ape-or-percent>', 'Stop when net session PnL reaches +this amount or better (use with --loop)')
   .option('--target-x <x>', 'Latest-game gross P/W target, e.g. 2x (max 2 decimals)')
   .option('--target-profit <ape-or-percent>', 'Net profit: APE on latest game; whole % on cumulative session')
@@ -11055,7 +11072,7 @@ program
   .option('--recover-loss <ape-or-percent>', 'Arm when net session PnL reaches -<ape>; stop at break-even/profit (use with --loop)')
   .option('--giveback-profit <ape-or-percent>', 'Arm when net session PnL reaches +<ape>; stop at break-even/loss (use with --loop)')
   .option('--min-balance <ape>', 'Stop when balance drops to this amount (use with --loop)')
-  .option('--max-loss <ape-or-percent>', 'Stop when net session PnL reaches -this amount or worse (use with --loop)')
+  .option('--max-loss <ape-or-percent>', 'Stop before the next wager could exceed the gross loss limit')
   .option('--bankroll <ape>', 'Alias for --max-loss')
   .option('--bankroll-cap <ape>', 'Cap allocated bankroll; exit after a settled result exceeds it')
   .option('--bankroll-stop <ape>', 'Stop when remaining net bankroll is at or below this amount')

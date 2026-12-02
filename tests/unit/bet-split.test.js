@@ -57,13 +57,14 @@ describe('Finite exact-stake single-game loops', () => {
           'export function createClients(account) { return { publicClient: { async getBalance() { return BigInt(process.env.BET_SPLIT_BALANCE) + (globalThis.betSplitBalanceDelta ?? 0n); }, async readContract({functionName}) { return functionName === "MAX_GUESSES" ? 50n : 1n; } }, walletClient: { async writeContract() { throw new Error("Unexpected transaction submission"); } } };'
         );
         if (url.endsWith('/lib/games/base.js')) {
-          source = 'import { createEconomics, serializeEconomics } from "../economics.js";\\n' + source;
-          source = source.replace('// Total transaction value = bet amount + VRF fee', \`
+          source = 'import { createEconomics, serializeEconomics } from "../economics.js";\\n' +
+            'import { parseEther } from "viem";\\n' + source;
+          source = source.replace('  let gas;', \`
             const call = globalThis.betSplitCallCount = (globalThis.betSplitCallCount ?? 0) + 1;
             if (call === Number(process.env.BET_SPLIT_FAIL_AT)) throw new Error('Simulated game failure');
             const sequence = process.env.BET_SPLIT_PAYOUTS.split(',');
-            const multiplier = BigInt(sequence[Math.min(call - 1, sequence.length - 1)]);
-            const payout = wager * multiplier;
+            const multiplier = parseEther(sequence[Math.min(call - 1, sequence.length - 1)]);
+            const payout = wager * multiplier / (10n ** 18n);
             const fee = 10000000000000000n;
             globalThis.betSplitBalanceDelta = (globalThis.betSplitBalanceDelta ?? 0n) + payout - wager - fee;
             const economics = serializeEconomics(createEconomics({ wagerWei: wager, payoutWei: payout, costsWei: fee }));
@@ -96,7 +97,7 @@ describe('Finite exact-stake single-game loops', () => {
       for (const [game, extra] of [['roulette', ['--bet', 'RED=3,BLACK=1']], ['baccarat', ['--bet', '3.8 BANKER 0.2 TIE']],
         ['ape-strong', []], ['keno', []], ['monkey-match', []], ['gimboz-smash', []], ['glyde-or-crash', ['--cutoff', '2x']],
         ['bear-dice', ['--survive', '3']]]) {
-        const result = run(game, extra);
+        const result = run(game, [...extra, '--max-loss', '100']);
         assert.equal(result.completed_games, 5, JSON.stringify(result));
         assert.equal(result.wager_wei, parseEther('20').toString(), game);
         assert.equal(result.cost_wei, parseEther('0.05').toString(), game);
@@ -112,8 +113,8 @@ describe('Finite exact-stake single-game loops', () => {
       assert.equal(blocks.bet_split.wagered_ape, '20');
       assert.ok(blocks.games_detail.every(detail => detail.config.survive === 3 && detail.config.compounding === true && detail.config.split === undefined));
       for (const [controls, payouts, count] of [
-        [['--max-games', '2'], '0', 2], [['--max-loss', '6'], '0', 2],
-        [['--stop-loss', '6'], '0', 2], [['--min-balance', '95'], '0', 2],
+        [['--max-games', '2'], '0', 2], [['--max-loss', '6'], '0', 1],
+        [['--max-loss', '8'], '0', 2], [['--stop-loss', '6'], '0', 1], [['--min-balance', '95'], '0', 2],
         [['--min-profit', '3'], '2', 1], [['--take-profit', '3'], '2', 1],
         [['--max-balance', '103'], '2', 1], [['--target-x', '2x'], '2', 1],
         [['--target-profit', '3'], '2', 1], [['--retrace', '4'], '0', 1],
@@ -123,6 +124,13 @@ describe('Finite exact-stake single-game loops', () => {
         assert.equal(result.completed_games, count, JSON.stringify({ controls, result }));
         assert.equal(result.bet_split.exhausted, false);
       }
+      const blocked = run('keno', ['--picks', '8', '--max-loss', '99%']);
+      assert.equal(blocked.completed_games, 0);
+      assert.equal(blocked.wager_wei, '0');
+      assert.equal(blocked.loop_control.kind, 'max_loss');
+      const partialReturn = run('keno', ['--picks', '1', '--max-loss', '2'], { payouts: '0.5' });
+      assert.equal(partialReturn.completed_games, 1);
+      assert.equal(partialReturn.loop_control.minimum_payout_ape, '2');
       const shortBalance = run('ape-strong', [], { balance: '6' });
       assert.equal(shortBalance.completed_games, 1);
       assert.equal(shortBalance.bet_split.wagered_ape, '4');

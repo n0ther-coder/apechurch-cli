@@ -222,20 +222,10 @@ describe('Loop Terminal Conditions', () => {
     });
   });
 
-  it('detects max-loss hits from session P&L', () => {
-    const condition = getBalanceLoopTerminalCondition({
-      sessionPnlApe: -21,
-      currentBalanceApe: 79,
-      startingBalanceApe: 100,
-      maxLoss: 20,
-      gamesPlayed: 5,
-    });
-
-    assert.deepStrictEqual(condition, {
-      kind: 'max_loss',
-      threshold: 20,
-      sessionPnlApe: -21,
-    });
+  it('leaves max-loss to the next-wager check', () => {
+    assert.equal(getBalanceLoopTerminalCondition({
+      sessionPnlApe: -21, currentBalanceApe: 79, startingBalanceApe: 100, maxLoss: 20,
+    }), null);
   });
 
   it('stops recover-loss only after armed net P&L returns to break-even or profit', () => {
@@ -406,15 +396,15 @@ describe('Loop Terminal Conditions', () => {
   it('formats human-readable max-loss stop messages', () => {
     const message = formatLoopTerminalConditionMessage({
       kind: 'max_loss',
-      threshold: 20,
-      sessionPnlApe: -21,
+      threshold_ape: '20',
+      projected_gross_pnl_ape: '-21',
     }, {
       currentBalanceApe: 79,
       startingBalanceApe: 100,
       gamesPlayed: 5,
     });
 
-    assert.ok(message.includes('Max-loss hit! net PnL: -21.00 APE (limit: -20.00 APE)'));
+    assert.ok(message.includes('Max loss: next wager could take gross PnL to -21 APE (limit 20 APE).'));
     assert.ok(message.includes('Games played: 5'));
   });
 });

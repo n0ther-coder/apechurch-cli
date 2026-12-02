@@ -535,7 +535,7 @@ apechurch-cli play ape-strong 10 --cover 50 --loop --max-balance 150
 | `--recover-loss <ape|n%>` | Arm when net session P&L reaches `-<ape>` or worse; stop when it returns to break-even/profit |
 | `--giveback-profit <ape|n%>` | Arm when net session P&L reaches `+<ape>` or better; stop when it returns to break-even/loss |
 | `--min-balance <ape>` | Stop when balance drops to limit; if used without `--bankroll`/`--max-loss`, the session bankroll is derived as `starting balance - min-balance` |
-| `--max-loss <ape|n%>`, `--bankroll <ape>` | Stop when net session PnL reaches the loss limit; no wallet threshold is derived |
+| `--max-loss <ape|n%>`, `--bankroll <ape>` | Stop before the next wager could exceed the gross loss limit |
 | `--bankroll-cap <ape>` | Cap allocated capital and stop after a settled result leaves net capital above it; see [shared bankroll cap](docs/BANKROLL_CAP.md) |
 | `--bankroll-stop <ape>` | Stop when initial allocated bankroll + cumulative net PnL is at or below this residual amount; sizing still uses the full bankroll |
 | `--max-games <n>` | Stop after N games |

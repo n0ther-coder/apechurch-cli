@@ -60,11 +60,10 @@ describe('Strategy comparison precision', () => {
     }), /Inconsistent saved/);
   });
 
-  it('keeps wallet and loss protections exact while tolerating strategic profit targets', () => {
+  it('keeps the wallet floor exact while tolerating strategic profit targets', () => {
     assert.equal(getStandardBotLoopCondition({ loopControls: { minProfit: '10', strategyPrecision: '2' }, totalPnlWei: wei('9.995') }).kind, 'min_profit');
     assert.equal(getStandardBotLoopCondition({ loopControls: { minProfit: '10', strategyPrecision: 'none' }, totalPnlWei: wei('9.995') }), null);
     assert.equal(getStandardBotLoopCondition({ loopControls: { minBalance: '10', strategyPrecision: '0' }, currentBalanceApe: '9.999' }).kind, 'min_balance');
-    assert.equal(getStandardBotLoopCondition({ loopControls: { maxLoss: '10', strategyPrecision: '0' }, totalPnlWei: wei('-10.001') }).kind, 'max_loss');
   });
 });
 

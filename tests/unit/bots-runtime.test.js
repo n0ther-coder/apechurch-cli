@@ -11,6 +11,15 @@ process.env.APECHURCH_CLI_LOG_DIR = path.join(tmpRoot, 'logs');
 const fakeCliPath = path.join(tmpRoot, 'fake-cli.js');
 fs.writeFileSync(fakeCliPath, `
 const [, , command, ...args] = process.argv;
+if (args.includes('--loss-stop') || args.includes('--partial-loss-stop')) {
+  const limits = JSON.parse(process.env.APECHURCH_WAGER_LOSS_LIMITS);
+  const partial = args.includes('--partial-loss-stop');
+  console.log(JSON.stringify({ status: partial ? 'complete' : 'loop_control_reached',
+    wager_wei: partial ? '1' : '0', payout_wei: '0', limits,
+    loop_control: { kind: 'max_loss', owner: limits[0].owner,
+      projected_gross_pnl_ape: '-4', threshold_ape: '3' } }));
+  process.exit(0);
+}
 if (args.includes('--settled-loop')) {
   console.log(JSON.stringify({ loop: true, games_detail: [
     { status: 'complete', counts_as_game: false, wager_wei: '500', payout_wei: '0' },
@@ -75,6 +84,34 @@ function createContext(rawArgs = [], runtimeOptions = {}) {
 }
 
 describe('Bot Runtime Context', () => {
+  it('passes settled gross totals to children and preserves settled games on a loss stop', async () => {
+    const ctx = createContext();
+    ctx.setWagerLossLimit('3', () => ({ totalWagerWei: 12n, totalPayoutWei: 2n }));
+    const response = await ctx.botJson('example', ['--partial-loss-stop']);
+    assert.equal(response.wager_wei, '1');
+    assert.deepEqual(response.limits, [{
+      maxLoss: '3', owner: response.loop_control.owner, totalWagerWei: '12', totalPayoutWei: '2',
+    }]);
+    assert.deepEqual(ctx.getWagerLossStop(), { kind: 'max_loss', projected_gross_pnl_ape: '-4', threshold_ape: '3' });
+    await assert.rejects(() => ctx.playJson(['keno', '1']), { wagerLossStop: response.loop_control });
+  });
+
+  it('stops cleanly when an inherited limit blocks a child opening wager', async () => {
+    const key = 'APECHURCH_WAGER_LOSS_LIMITS';
+    const previous = process.env[key];
+    process.env[key] = JSON.stringify([{ owner: 'parent', maxLoss: '3', totalWagerWei: '9', totalPayoutWei: '4' }]);
+    try {
+      const ctx = createContext();
+      ctx.setWagerLossLimit(null, () => ({ totalWagerWei: 3n, totalPayoutWei: 0n }));
+      await assert.rejects(() => ctx.playJson(['keno', '1', '--loss-stop']),
+        error => error.wagerLossStop?.owner === 'parent');
+      assert.equal(ctx.getWagerLossStop().owner, 'parent');
+    } finally {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    }
+  });
+
   it('keeps the same runtime alive across exhausted short balance retries', async (t) => {
     createEncryptedWalletFromPrivateKey(`0x${'01'.repeat(32)}`, 'test-wallet');
     const previousRpcUrl = process.env.APECHAIN_RPC_URL;

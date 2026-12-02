@@ -884,7 +884,7 @@ These options are accepted by the `play` command for both stateless and stateful
 | `--recover-loss <ape|n%>` | Stop loop when net session P&L returns to break-even/profit after a drawdown of at least this size |
 | `--giveback-profit <ape|n%>` | Stop loop when net session P&L returns to break-even/loss after a run-up of at least this size |
 | `--min-balance <ape>` | Stop before a play/loop iteration when wallet balance is at or below the threshold. It can define starting sizing capital as `starting balance - min-balance`, without creating a net loss guard |
-| `--max-loss <ape|n%>`, `--bankroll <ape>` | Stop loop when session P&L reaches the loss limit. No wallet threshold is derived from this net result limit |
+| `--max-loss <ape|n%>`, `--bankroll <ape>` | Stop before the next wager could exceed the gross loss limit. For a percentage, include the next wager in the total stake |
 | `--bankroll-cap <ape>` | Cap allocated bankroll; stop when a completed result puts net capital strictly above the cap. See [shared bankroll cap](BANKROLL_CAP.md) |
 | `--bankroll-stop <ape>` | Stop at initial allocated bankroll + cumulative net PnL ≤ this amount. Does not subtract the stop from the sizing basis. Works with or without a cap. |
 | `--bet-strategy <name>` | Loop bet progression, including `bankroll-fraction=<0..1>` |
@@ -896,6 +896,12 @@ These options are accepted by the `play` command for both stateless and stateful
 | `--json` | Emit JSON output only |
 
 The resilient schedules are fixed, not configurable. Generic transient errors and reverted receipts use `30s`, `1m`, `2m`, `5m`, `10m × 6`, and `1h × 7` (17 retries over `8h08m30s`). Network/DNS outages, `PRICE TOO LOW, PvH GAMES PAUSED`, `All Games Paused`, `Paused`, propagated RNG/VRF errors, out-of-gas failures, and RPC-node errors use `3m`, `7m`, `10m × 5`, `30m × 10`, and `1h × 18` (35 retries over 24 hours). Retry notices include the next local attempt timestamp in `YYYY-MMM-DD HH:mm:ss±ZZZZ` form.
+
+The maximum-loss check uses settled gross PnL minus the next wager plus that
+wager's minimum gross payout. The CLI allows equality with the limit and omits
+transaction costs from this calculation. A native batch is checked as one
+wager. Blackjack includes the opening side wager and filters out additional
+stakes that would breach the limit while allowing the hand to settle.
 
 `bankroll-fraction=<fraction>` requires `--bankroll`/`--max-loss`, `--min-balance` or `--bankroll-cap`, and it conflicts with an explicit wager amount (`<amount>` or `--amount`). Each loop iteration bets `fraction * remaining bankroll`; `--max-bet` caps that dynamic wager and `--min-bet` floors it.
 
@@ -929,7 +935,7 @@ the saved value. See [the precise contract](BOTS.md#strategy-precision).
 
 `bot` discovers personal local bot folders from `$APECHURCH_CLI_CONFIG_DIR/bots` by default, where `APECHURCH_CLI_CONFIG_DIR` defaults to `~/.apechurch-cli`. Set `APECHURCH_CLI_BOTS_DIR` when the bot root lives elsewhere, including a separate private or public Git repository; its value must be the actual local bot root that contains bot folders with `bot.json`, not a parent directory. Bot logs belong under `APECHURCH_CLI_LOG_DIR`, which defaults to `$APECHURCH_CLI_CONFIG_DIR/log`. Each bot is defined by `bot.json` plus an entry module. Use `bot --list` to inspect discovery, `bot --help` for the shared loader help, then `bot <name> ...` to execute one bot. Use `bot <name> -h` or `bot <name> --help` for bot-specific help.
 
-The CLI is agnostic about bot strategy and implementation details: it discovers manifests, forwards tokens after the bot name, and exposes a narrow runtime helper surface. The shared `--bankroll-cap` control is described in [BANKROLL_CAP.md](./BANKROLL_CAP.md). Local bots should document their own flags and may follow the shared conventions for `-h, --help`, `--color`, `--json`, `--fallback-loss <ape|n%>`, `--fallback-bot <name>`, and standard loop controls. `--max-balance` and `--min-balance` are absolute wallet thresholds that bots may forward unchanged to child plays and nested bots; `--min-profit` and `--max-loss` use actual net PnL and do not derive wallet thresholds; an implementation may use `starting balance - min-balance` as initial sizing capital independently. `--max-routines` limits the main bot's own routines and is not forwarded; `--preflight` delays startup and is not forwarded. On an interactive terminal, Enter skips that wait and Ctrl+C aborts; without a TTY, the configured timer remains in effect. `--max-games` remains a game loop option and is invalid when passed to a bot. Bot code is trusted local code, so only run bots from directories you control. See [BOTS.md](./BOTS.md) for the public bot development guide.
+The CLI is agnostic about bot strategy and implementation details: it discovers manifests, forwards tokens after the bot name, and exposes a narrow runtime helper surface. The shared `--bankroll-cap` control is described in [BANKROLL_CAP.md](./BANKROLL_CAP.md). Local bots should document their own flags and may follow the shared conventions for `-h, --help`, `--color`, `--json`, `--fallback-loss <ape|n%>`, `--fallback-bot <name>`, and standard loop controls. `--max-balance` and `--min-balance` are absolute wallet thresholds that bots may forward unchanged to child plays and nested bots; `--min-profit` checks settled net PnL. `--max-loss` checks the next wager against the gross loss limit. An implementation may use `starting balance - min-balance` as initial sizing capital independently. `--max-routines` limits the main bot's own routines and is not forwarded; `--preflight` delays startup and is not forwarded. On an interactive terminal, Enter skips that wait and Ctrl+C aborts; without a TTY, the configured timer remains in effect. `--max-games` remains a game loop option and is invalid when passed to a bot. Bot code is trusted local code, so only run bots from directories you control. See [BOTS.md](./BOTS.md) for the public bot development guide.
 
 Bot cost planning supports exact wei fees, read-only gas estimation and bounded
 receipt calibration; see [cost planning](BOTS.md#cost-planning).

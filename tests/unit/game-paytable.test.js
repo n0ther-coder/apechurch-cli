@@ -80,6 +80,12 @@ describe('game paytable descriptions', () => {
     assert.strictEqual(result.max_multiplier, '1.95');
   });
 
+  it('includes unpaid single Boards in the Blocks payout minimum', () => {
+    const result = getGamePaytable(resolveGame('blocks'), { grid: '3x3', risk: 'Low', survive: 1 });
+    assert.equal(result.min_multiplier, '0');
+    assert.ok(result.payouts.some(row => row.condition === 'unpaid board' && row.multiplier === '0'));
+  });
+
   it('reports all Blocks paytable parameters and compounds survival payouts', () => {
     const result = getGamePaytable(resolveGame('blocks'), {
       grid: '2x2',
