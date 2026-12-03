@@ -1,6 +1,9 @@
 # Scrap Forge analytics
 
-Source: [Ape Church Scrap Forge, Full rules and odds and Potential Output](https://www.ape.church/games/hv-mtl-scrapyard/forge), 2026-11-26. See [contract evidence](../verification/SCRAP_FORGE_CONTRACT.md) and [shared Vault analytics](HV-MTL_SCRAPYARD_ANALYTICS.md).
+Source: [Ape Church Scrap Forge, Full rules and odds and Potential Output](https://www.ape.church/games/hv-mtl-scrapyard/forge), 2026-11-26. See [contract evidence](../verification/SCRAP_FORGE_CONTRACT.md) and [shared Vault analytics](../worlds/HV-MTL%20Scrapyard/README.md).
+
+Forge, Crusher and Magnet draw from the same AMP Vault. Forge-specific
+pull counts and pricing remain part of the Forge return model.
 
 ## Wager and rewards
 

@@ -248,6 +248,11 @@ import {
   parseScrapMagnetAddress, quoteScrapMagnet, readScrapMagnetMeter, readScrapMagnetSettlement,
   SCRAP_MAGNET_BNF, SCRAP_MAGNET_GAME, simulateScrapMagnet,
 } from '../lib/games/scrap-magnet.js';
+import {
+  getScrapCrusherLimits, getScrapCrusherPlaySelection, inspectScrapCrusherSubmission,
+  normalizeScrapCrusherWagerAliases, quoteScrapCrusher, readScrapCrusherSettlement,
+  SCRAP_CRUSHER_BNF, SCRAP_CRUSHER_GAME, simulateScrapCrusher,
+} from '../lib/games/scrap-crusher.js';
 import { validateSlotBonusOptions } from '../lib/games/cascade-slots.js';
 import {
   getGameConfigCliName,
@@ -495,6 +500,7 @@ const PLAY_STATELESS_OPTION_LINES = Object.freeze([
   '--split <count>         Independent attempts for Blocks, Plinko, Primes, Speed Keno, and slots',
   '--forges <count>        Scrap Forge alias for --split',
   '--drops <count>         Scrap Magnet alias for --split',
+  '--spins <count>         Scrap Crusher alias for --split',
   '--survive <count>       All-or-nothing survival attempts for Bear Dice and Blocks',
   '--bet-split <ape>       Exact APE per independent attempt; single-game sequences require --loop',
   `--spin <ape>            ${SPIN_ALIAS_DESCRIPTION}`,
@@ -1256,6 +1262,7 @@ function getBetCommandHelp() {
       '--split <count>        Independent attempts for Blocks, Plinko, Primes, Speed Keno, and slots',
       '--forges <count>       Scrap Forge alias for --split',
       '--drops <count>        Scrap Magnet alias for --split',
+      '--spins <count>        Scrap Crusher alias for --split',
       '--survive <count>      All-or-nothing survival attempts for Bear Dice and Blocks',
       '--bet-split <ape>      Exact APE per independent attempt; leave unused budget unspent',
       `--spin <ape>           ${SPIN_ALIAS_DESCRIPTION}`,
@@ -1284,6 +1291,7 @@ function getBetCommandHelp() {
       ...SIMPLE_GAME_HELP_BNF_LINES,
       ...SCRAP_FORGE_BNF.filter((line) => !/^<forge-(command|name|action)>/.test(line)),
       ...SCRAP_MAGNET_BNF.filter((line) => !/^<magnet-(command|name|action)>/.test(line)),
+      ...SCRAP_CRUSHER_BNF.filter((line) => !/^<crusher-(command|name|action)>/.test(line)),
     ],
     examples: [
       `${BINARY_NAME} bet --game roulette --amount 10 --bet RED`,
@@ -1346,6 +1354,7 @@ function getPlayCommandHelp() {
       ...SIMPLE_GAME_HELP_BNF_LINES,
       ...SCRAP_FORGE_BNF.filter((line) => !/^<forge-(command|name|action)>/.test(line)),
       ...SCRAP_MAGNET_BNF.filter((line) => !/^<magnet-(command|name|action)>/.test(line)),
+      ...SCRAP_CRUSHER_BNF.filter((line) => !/^<crusher-(command|name|action)>/.test(line)),
       ...COMMON_BNF_LINES.filter((line) => !line.startsWith('<ape') && !line.startsWith('<points>')),
     ],
     examples: [
@@ -1674,6 +1683,7 @@ function getGameCommandHelp() {
       '--split <count>        Independent split count used by play',
       '--forges <count>       Scrap Forge alias for --split',
       '--drops <count>        Scrap Magnet alias for --split',
+      '--spins <count>        Scrap Crusher alias for --split',
       '--survive <count>      Compounding survival count used by play',
       '--bet-split <ape>      Native split games: exact APE per attempt; requires --amount',
       `--spin <ape>           ${SPIN_ALIAS_DESCRIPTION}`,
@@ -1698,6 +1708,7 @@ function getGameCommandHelp() {
       '; Exact keys, aliases, and names take priority. Unique prefixes ignore case, spaces, hyphens, and underscores.',
       ...SCRAP_FORGE_BNF,
       ...SCRAP_MAGNET_BNF,
+      ...SCRAP_CRUSHER_BNF,
       ...ROULETTE_HELP_BNF_LINES,
     ],
     examples: [
@@ -3052,6 +3063,7 @@ const STATELESS_GAME_EXAMPLES = Object.freeze({
   roulette: '10 --bet RED=3,BLACK=1',
   'scrap-forge': '100 --forges 10',
   'scrap-magnet': '250 --drops 10',
+  'scrap-crusher': '100 --spins 10',
   'speed-keno': '10 --picks 3 --numbers 1,7,13 --split 2',
 });
 
@@ -3061,12 +3073,14 @@ const GAME_PAYTABLE_EXAMPLES = Object.freeze({
   roulette: ' --amount 10 --bet RED=3,BLACK=1',
   'scrap-forge': ' --bet 10 --forges 10',
   'scrap-magnet': ' --bet 25 --drops 10',
+  'scrap-crusher': ' --bet 10 --spins 10',
   'video-poker': ` --amount ${VIDEO_POKER_MIN_BET_APE}`,
 });
 
 function getGameReferenceBnf(game, stateful) {
   if (game.key === 'scrap-forge') return SCRAP_FORGE_BNF;
   if (game.key === 'scrap-magnet') return SCRAP_MAGNET_BNF;
+  if (game.key === 'scrap-crusher') return SCRAP_CRUSHER_BNF;
   if (game.key === 'baccarat') return BACCARAT_GAME_BNF;
   if (stateful) return [
     `<game-command> ::= "game" "${game.key}" [ "--paytable"${game.key === 'video-poker' ? ' "--amount" <video-poker-bet>' : game.key === 'blackjack' ? ' [ "--side" <ape-nonnegative> "--amount" <ape> ]' : ''} ] [ "--json" ]`,
@@ -3221,6 +3235,19 @@ function printGameReference(entry, { json = false, bnfOnly = false } = {}) {
       `${BINARY_NAME} game magnet --meter --json`,
       `${BINARY_NAME} game magnet --quote --bet 25 --drops 1 --simulate-from <address>`,
       `${BINARY_NAME} game magnet --transaction <play-hash> --reveal <reveal-hash> --vault-reveal <vault-reveal-hash>`,
+    );
+  }
+  if (game.key === SCRAP_CRUSHER_GAME.key) {
+    inspection.push(
+      '--limits  Read the live paid-spin ceilings and pause state.',
+      '--quote  Read the base wager, VRF fee and executor fee. --simulate-from also estimates sender gas.',
+      '--round <id>  Read confirmed slot cash, paid-spin pulls and Vault settlement by decimal ID.',
+      '--transaction <hash>  Inspect a mined or pending play submission and its linked round.',
+    );
+    examples.push(
+      `${BINARY_NAME} play crusher 102 --bet 10 --validate-only`,
+      `${BINARY_NAME} game crusher --quote --bet 2.5 --spins 5 --json`,
+      `${BINARY_NAME} game crusher --round <id> --json`,
     );
   }
   if (game.key === 'blackjack') inspection.push('--side <ape>  Include a Player side bet in the paytable. A positive side bet requires --amount.');
@@ -3579,14 +3606,16 @@ function getDeprecatedAttemptOptionMessage(optionName, gameEntry = null) {
 }
 
 function isScrapyardGame(game) {
-  return game?.key === SCRAP_FORGE_GAME.key || game?.key === SCRAP_MAGNET_GAME.key;
+  return game?.key === SCRAP_FORGE_GAME.key || game?.key === SCRAP_MAGNET_GAME.key || game?.key === SCRAP_CRUSHER_GAME.key;
 }
 
-function normalizeScrapyardPlayArgs(game, opts, { amountArg, configArgs = [], rawArgs = [] } = {}) {
+async function normalizeScrapyardPlayArgs(game, opts, { amountArg, configArgs = [], rawArgs = [] } = {}) {
   const magnet = game.key === SCRAP_MAGNET_GAME.key;
-  const normalize = magnet ? normalizeScrapMagnetWagerAliases : normalizeScrapForgeWagerAliases;
-  const select = magnet ? getScrapMagnetPlaySelection : getScrapForgePlaySelection;
-  const unit = magnet ? 'drop' : 'forge';
+  const crusher = game.key === SCRAP_CRUSHER_GAME.key;
+  const normalize = crusher ? normalizeScrapCrusherWagerAliases
+    : magnet ? normalizeScrapMagnetWagerAliases : normalizeScrapForgeWagerAliases;
+  const select = crusher ? getScrapCrusherPlaySelection : magnet ? getScrapMagnetPlaySelection : getScrapForgePlaySelection;
+  const unit = crusher ? 'spin' : magnet ? 'drop' : 'forge';
   const incompatible = ['--auto', '--bonus', '--risk', '--grid', '--survive', '--chips', '--shuffle',
     '--cover', '--range', '--cutoff', '--out-range', '--picks', '--numbers',
     '--game-id', '--display', '--side', '--solver', '--solver-max-states', '--solver-timeout-ms', '--tile', '--cashout-after']
@@ -3612,19 +3641,34 @@ function normalizeScrapyardPlayArgs(game, opts, { amountArg, configArgs = [], ra
       throw new Error(`Conflicting positional and named ${game.name} wager or ${unit} count.`);
     }
   }
-  if ((opts.minBet !== undefined && Number(opts.minBet) > selection.round_wager_ape)
-    || (opts.maxBet !== undefined && Number(opts.maxBet) < selection.round_wager_ape)) {
+  const liveQuote = crusher && selection.budget_ape !== undefined && !opts.validateOnly
+    ? await quoteScrapCrusher(createClients().publicClient, selection) : null;
+  const wager = liveQuote?.wager.ape ?? String(selection.round_wager_ape);
+  if ((opts.minBet !== undefined && Number(opts.minBet) > Number(wager))
+    || (opts.maxBet !== undefined && Number(opts.maxBet) < Number(wager))) {
     throw new Error(`${game.name} wager is outside the configured --min-bet / --max-bet limits.`);
   }
-  opts.split = String(selection[`${unit}s`]);
+  opts.split = String(liveQuote?.spins ?? selection[`${unit}s`]);
   opts.spin = undefined;
   opts.betSplit = undefined;
   opts.bet = undefined;
-  opts[magnet ? 'drops' : 'forges'] = undefined;
-  return String(selection.round_wager_ape);
+  opts[`${unit}s`] = undefined;
+  return wager;
 }
 
 function formatScrapyardResultLines(details) {
+  const crusher = details?.crusher_round;
+  if (crusher) {
+    const lines = [
+      `   Slot cash: ${crusher.slot_cash.ape} APE from ${crusher.spins} paid spin(s).`,
+      `   Vault pulls: ${crusher.pulls.standard} Standard, ${crusher.pulls.premium} Premium · Cash: ${details.vault_cash_payout.ape} APE.`,
+    ];
+    for (const { listing_id, asset, mark } of crusher.vault_draw?.pulls.filter(({ kind_code }) => kind_code === 1) ?? []) {
+      const label = asset ? `${asset.contract} #${asset.token_id}` : `listing ${listing_id}`;
+      lines.push(`   NFT ${label}${mark ? `, Vault mark ${mark.ape} APE` : ''}.`);
+    }
+    return lines;
+  }
   const magnet = details?.magnet_round;
   if (magnet) {
     const lines = [
@@ -3657,6 +3701,7 @@ function formatScrapyardResultLines(details) {
 }
 
 function getAttemptOptionUsageError({ gameEntry = null, rawArgs = [], opts = {} } = {}) {
+  if (opts.spins !== undefined && gameEntry?.key !== SCRAP_CRUSHER_GAME.key) return "error: unknown option '--spins'";
   if (opts.forges !== undefined && gameEntry?.key !== SCRAP_FORGE_GAME.key) return '--forges is only for Scrap Forge.';
   if (opts.drops !== undefined && gameEntry?.key !== SCRAP_MAGNET_GAME.key) return '--drops is only for Scrap Magnet.';
   for (const optionName of DEPRECATED_ATTEMPT_OPTIONS) {
@@ -4115,6 +4160,12 @@ function validateStatelessPlayTarget({
       });
       Object.assign(gameConfig, { amount: String(round_wager_ape), stake_per_drop_ape, capsule_class });
     }
+    if (fixedGame.key === SCRAP_CRUSHER_GAME.key) {
+      const { round_wager_ape, stake_per_spin_ape } = getScrapCrusherPlaySelection({
+        amount: amountInput, split: gameConfig.split,
+      });
+      Object.assign(gameConfig, { amount: String(round_wager_ape), stake_per_spin_ape });
+    }
     const validationAmount = fixedGame.type === 'baccarat' ? amountInput : amountInput ?? '1';
     validateResolvedGameConfig(fixedGame, gameConfig, { amountInput: validationAmount });
   }
@@ -4157,7 +4208,7 @@ const CLASSIC_SLOT_KEYS = Object.freeze([
   'geez-diggerz',
   'sushi-showdown',
 ]);
-const SUBGAME_SLOT_KEYS = Object.freeze(['blizzard-blitz', 'gimboz-galaxy', 'dojo-drop', 'reel-pirates', SCRAP_FORGE_GAME.key, SCRAP_MAGNET_GAME.key]);
+const SUBGAME_SLOT_KEYS = Object.freeze(['blizzard-blitz', 'gimboz-galaxy', 'dojo-drop', 'reel-pirates', SCRAP_FORGE_GAME.key, SCRAP_MAGNET_GAME.key, SCRAP_CRUSHER_GAME.key]);
 
 function getGameCatalogGroupId(game) {
   if (game?.type === 'stateful') return 'stateful';
@@ -6224,6 +6275,7 @@ program
   .option('--split <count>', 'Independent attempts for Blocks, Plinko, Primes, Speed Keno, and slots')
   .option('--forges <count>', 'Scrap Forge alias for --split')
   .option('--drops <count>', 'Scrap Magnet alias for --split')
+  .option('--spins <count>', 'Scrap Crusher alias for --split')
   .option('--survive <count>', 'All-or-nothing survival attempts for Bear Dice and Blocks')
   .option('--bet-split <ape>', 'Exact APE per independent attempt; single-game sequences require --loop')
   .option('--spin <ape>', SPIN_ALIAS_DESCRIPTION)
@@ -6257,7 +6309,7 @@ program
     }
     if (isScrapyardGame(gameEntry)) {
       try {
-        opts.amount = normalizeScrapyardPlayArgs(gameEntry, opts, { rawArgs: rawCliArgs });
+        opts.amount = await normalizeScrapyardPlayArgs(gameEntry, opts, { rawArgs: rawCliArgs });
       } catch (error) {
         return failPlayValidation(error);
       }
@@ -6420,6 +6472,7 @@ program
   .option('--split <count>', 'Independent attempts for Blocks, Plinko, Primes, Speed Keno, and slots')
   .option('--forges <count>', 'Scrap Forge alias for --split')
   .option('--drops <count>', 'Scrap Magnet alias for --split')
+  .option('--spins <count>', 'Scrap Crusher alias for --split')
   .option('--survive <count>', 'All-or-nothing survival attempts for Bear Dice and Blocks')
   .option('--bet-split <ape>', 'Exact APE per independent attempt; single-game sequences require --loop')
   .option('--spin <ape>', SPIN_ALIAS_DESCRIPTION)
@@ -6509,6 +6562,7 @@ program
       '--split',
       '--forges',
       '--drops',
+      '--spins',
       '--survive',
       '--balls',
       '--spin',
@@ -6676,7 +6730,7 @@ program
 
     if (isScrapyardGame(fixedGame)) {
       try {
-        amountInput = normalizeScrapyardPlayArgs(fixedGame, opts, {
+        amountInput = await normalizeScrapyardPlayArgs(fixedGame, opts, {
           amountArg, configArgs: normalizedConfigArgs, rawArgs: process.argv.slice(2),
         });
         normalizedConfigArgs = [];
@@ -8834,6 +8888,7 @@ program
   .option('--split <count>', 'Independent split count used by play')
   .option('--forges <count>', 'Scrap Forge alias for --split')
   .option('--drops <count>', 'Scrap Magnet alias for --split')
+  .option('--spins <count>', 'Scrap Crusher alias for --split')
   .option('--survive <count>', 'Compounding survival count used by play')
   .option('--bet-split <ape>', 'Exact APE per independent attempt; single-game sequences require --loop')
   .option('--spin <ape>', SPIN_ALIAS_DESCRIPTION)
@@ -8861,7 +8916,7 @@ program
     }
     const [matchedCatalogEntry] = matches;
     const paytableOnlyOption = [
-      ['risk', '--risk'], ['grid', '--grid'], ['split', '--split'], ['forges', '--forges'], ['drops', '--drops'],
+      ['risk', '--risk'], ['grid', '--grid'], ['split', '--split'], ['forges', '--forges'], ['drops', '--drops'], ['spins', '--spins'],
       ['survive', '--survive'], ['betSplit', '--bet-split'], ['spin', '--spin'], ['bonus', '--bonus'], ['picks', '--picks'],
       ['bet', '--bet'], ['chips', '--chips'], ['shuffle', '--shuffle'], ['cover', '--cover'], ['range', '--range'],
       ['outRange', '--out-range'], ['cutoff', '--cutoff'],
@@ -8874,6 +8929,79 @@ program
     const isForge = matchedCatalogEntry?.key === SCRAP_FORGE_GAME.key;
     const isMagnet = matchedCatalogEntry?.key === SCRAP_MAGNET_GAME.key;
     const isMeter = opts.meter !== undefined;
+    if (matchedCatalogEntry?.key === SCRAP_CRUSHER_GAME.key) {
+      try {
+        if (isMeter) throw new Error('--meter is only for Scrap Magnet.');
+        if (opts.reveal !== undefined || opts.vaultReveal !== undefined || opts.trace) {
+          throw new Error('Use --round or --transaction to inspect Scrap Crusher settlement.');
+        }
+        if (simulation && !opts.quote) throw new Error('--simulate-from requires --quote.');
+        const actions = [opts.limits, opts.paytable, inspectionRequested, roundRequested, opts.quote].filter(Boolean);
+        if (actions.length > 1) throw new Error('Scrap Crusher accepts one of --limits, --paytable, --quote, --round, or --transaction.');
+        if (!opts.quote && !opts.paytable && paytableOnlyOption) {
+          throw new Error(`${paytableOnlyOption} requires --paytable or --quote for Scrap Crusher.`);
+        }
+        let output;
+        if (opts.limits) {
+          output = await getScrapCrusherLimits(createClients().publicClient);
+          if (!opts.json) {
+            const state = output.paused ? 'paused' : 'open';
+            console.log(`Scrap Crusher is ${state} at block ${output.block_number}.`);
+            for (const tier of output.tiers) {
+              const limit = tier.max_spins ? `1–${tier.max_spins} spins, up to ${tier.max_wager_ape} APE before fees` : 'closed';
+              console.log(`  ${tier.stake_per_spin_ape} APE per paid spin · ${limit}`);
+            }
+            return;
+          }
+        } else if (opts.quote) {
+          const allowed = ['json', 'quote', 'simulateFrom', 'amount', 'betSplit', 'bet', 'split', 'spins'];
+          const unrelated = Object.keys(opts).find((key) => opts[key] !== undefined && !allowed.includes(key));
+          if (unrelated) throw new Error(`Invalid quote option: --${unrelated.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}.`);
+          const selection = getScrapCrusherPlaySelection(opts);
+          const sender = simulation ? parseScrapForgeSimulationSender(opts.simulateFrom) : null;
+          const { publicClient } = createClients();
+          output = sender ? await simulateScrapCrusher(publicClient, selection, sender) : await quoteScrapCrusher(publicClient, selection);
+          if (!opts.json) {
+            console.log(`Scrap Crusher quote at block ${output.block_number}: ${output.spins} paid spin(s), ${output.wager.ape} APE wager + ${output.vrf_fee.ape} APE VRF + ${output.executor_fee.ape} APE executor = ${output.transaction_value.ape} APE before gas.`);
+            console.log(`Platform fee included in the wager: ${output.platform_fee_in_wager.ape} APE (${output.platform_fee_bps / 100}%).`);
+            if (output.unspent_ape !== undefined) console.log(`Unused wager budget: ${output.unspent_ape} APE.`);
+            if (output.simulation) console.log(`Read-only simulation succeeded. Estimated gas: ${output.gas_fee.ape} APE. Estimated total: ${output.estimated_total_cost.ape} APE.`);
+            return;
+          }
+        } else if (roundRequested) {
+          const id = parseScrapForgeRoundId(opts.round);
+          const settlement = await readScrapCrusherSettlement(createClients().publicClient, id);
+          if (!settlement.player) throw new Error('Scrap Crusher round not found.');
+          output = { ...settlement.details.crusher_round, vault_cash_payout: settlement.details.vault_cash_payout ?? null,
+            vault_nft_mark_total: settlement.details.vault_nft_mark_total ?? null,
+            marked_gross_payout: settlement.details.marked_gross_payout ?? null,
+            cash_payout: settlement.hasEnded ? { wei: settlement.payoutWei.toString(), ape: formatEther(settlement.payoutWei) } : null };
+        } else if (inspectionRequested) {
+          validateScrapForgeTransactionHash(opts.transaction);
+          output = await inspectScrapCrusherSubmission(createClients().publicClient, opts.transaction);
+        } else if (opts.paytable) {
+          const payouts = getGamePaytable(SCRAP_CRUSHER_GAME, opts);
+          console.log(opts.json ? JSON.stringify(payouts) : formatGamePaytable(payouts));
+          return;
+        } else {
+          printGameReference(matchedCatalogEntry, opts);
+          return;
+        }
+        console.log(JSON.stringify(output, null, opts.json ? 0 : 2));
+      } catch (error) {
+        const message = sanitizeError(error);
+        process.exitCode = 1;
+        if (opts.json) console.log(JSON.stringify({ error: message }));
+        else console.error(message);
+      }
+      return;
+    }
+    if (opts.spins !== undefined) {
+      process.exitCode = 1;
+      if (opts.json) console.log(JSON.stringify({ error: "unknown option '--spins'" }));
+      else console.error("error: unknown option '--spins'");
+      return;
+    }
     if (isMeter || inspectionRequested || roundRequested || opts.quote || simulation
       || ((isForge || isMagnet) && (!opts.paytable || opts.limits))) {
       try {

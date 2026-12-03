@@ -10,16 +10,7 @@
   appear in historical submissions. The game supports CLI play and
   remains outside the [ABI promotion standard](../ABI_VERIFICATION.md).
 
-## Public submission evidence
-
-Successful plays at blocks [55,936,833](https://apescan.io/tx/0x2a4753df5a05cf9a7540869c16ff0c14e3d6b13232bc0842b1d9a226f7debb12)
-and [55,936,796](https://apescan.io/tx/0x9ba2608375707743a7d03d54316bb5fcb19cca9bc02f089050d94727c458dbf8)
-left the following transfer and receipt evidence:
-
-| Base wager | Transaction value | Routed to VRF | Routed out of base wager to FeeReceiver | Sender gas |
-|---:|---:|---:|---:|---:|
-| 1,000 APE | 1,000.121 APE | 0.121 APE | 25 APE | 0.07049228514932 APE |
-| 1,500 APE | 1,500.123 APE | 0.123 APE | 37.5 APE | 0.0704905565424 APE |
+## Submission interface
 
 The top-level selector is `0xc811ad71` for `play(address,bytes)`. The
 [official Forge page bundle](https://www.ape.church/_next/static/chunks/app/games/hv-mtl-scrapyard/forge/page-85e67b1c0bbc7199.js)
@@ -70,13 +61,10 @@ records for the actual composition of the award.
 
 ## Settlement boundary
 
-A successful submission receipt confirms acceptance only. A
-[historical provider reveal](https://apescan.io/tx/0x3960ba7a5bd77dc49c7e159ee70f769fc7b01796d304af0867ed55310d3dba0c)
-shows the game transferring 49 APE through ClaimManager to a recipient
-and 9.5 APE to the house. A [second reveal at block 55,476,658](https://apescan.io/tx/0xd2846f4e76274a97756c5e1f985184ef596194a3bea0679a6a0e8d070fa6aa54)
-shows the same path for 102 APE to the recipient and 44.25 APE to the house.
-Both reveal inputs expose the provider's verified
-`reveal(uint64,bytes32,bytes32)` ABI.
+The submission receipt records acceptance. The provider uses the
+verified reveal ABI `reveal(uint64,bytes32,bytes32)`. A successful
+reveal can route the cash payout through ClaimManager. The round
+and any linked Vault draw have their own completion status.
 
 `game forge --transaction <submission-hash> --reveal <reveal-hash>`
 compares the reveal sequence and contribution with one uniquely matched

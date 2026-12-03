@@ -6,6 +6,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [40.1.0]
+
+### Added
+
+- Play Scrap Crusher at six fixed stakes, with up to 20 paid spins.
+  Show live tier limits and separate VRF, executor and sender gas costs.
+- Inspect spin cash awards, linked AMP Vault draws and session replays.
+  Keep NFT marks separate from cash settlement and wallet history PnL.
+- Document component awards, Rift Shift and Jumpstart mechanics, Vault
+  odds and the basis of the operator's published RTP.
+
 ## [39.1.0]
 
 ### Added

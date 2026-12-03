@@ -104,7 +104,7 @@ Only after the checks above are complete:
 
 ## Current Backlog
 
-As of **2026-12-01**, `Blizzard Blitz`, `Dojo Drop`, `Gimboz of the Galaxy`, `Reel Pirates`, `Scrap Forge`, and `Scrap Magnet` are playable and remain in the ABI-verification backlog while their live contracts lack verified Solidity source.
+As of **2026-12-02**, `Blizzard Blitz`, `Dojo Drop`, `Gimboz of the Galaxy`, `Reel Pirates`, `Scrap Forge`, `Scrap Magnet`, and `Scrap Crusher` are playable and remain in the ABI-verification backlog while their live contracts lack verified Solidity source.
 
 Ordering: alphabetical by game title.
 
@@ -120,6 +120,7 @@ Supported but not promoted:
 | Reel Pirates | `docs/verification/REEL_PIRATES_CONTRACT.md` | Verified Solidity source or enough live getter/source evidence to prove the cascade outcome model and exact odds |
 | Scrap Forge | [SCRAP_FORGE_CONTRACT.md](verification/SCRAP_FORGE_CONTRACT.md) | Verified Solidity, contract RNG and Vault probability model, complete refund and fallback payment paths. Public frontend calldata, Lens reads and a read-only 10 APE play simulation support the CLI integration. |
 | Scrap Magnet | [SCRAP_MAGNET_CONTRACT.md](verification/SCRAP_MAGNET_CONTRACT.md) | Verified Solidity, exact expiry and emergency settlement paths, and complete Vault distribution. Live tier, quote and meter reads, wager simulations and seed replay support the CLI integration. |
+| Scrap Crusher | [SCRAP_CRUSHER_CONTRACT.md](verification/SCRAP_CRUSHER_CONTRACT.md) | Verified Solidity, full callback and refund accounting, complete Vault distributions, and exhaustive replay parity. Live quote and limit reads, simulated boundary wagers, and one matching seed replay support the CLI integration. |
 
 
 Every promoted game now has a dedicated verification note under `docs/verification/`:

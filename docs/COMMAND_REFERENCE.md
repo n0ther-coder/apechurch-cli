@@ -198,6 +198,7 @@ For per-game argument grammar such as roulette bets, baccarat combined bets, and
 | `reel-pirates` | `reelpirates`, `pirates`, `reel` |
 | `scrap-forge` | `scrapforge`, `forge` |
 | `scrap-magnet` | `scrapmagnet`, `magnet` |
+| `scrap-crusher` | `scrapcrusher`, `crusher` |
 | `speed-keno` | `speedkeno`, `skeno`, `speed` |
 | `sushi-showdown` | `sushishowdown`, `sushi` |
 | `blackjack` | `bj` |
@@ -1304,6 +1305,52 @@ apechurch-cli game magnet --round <id> --json
 
 [Contract evidence](verification/SCRAP_MAGNET_CONTRACT.md) ·
 [Analytics](analytics/SCRAP_MAGNET_ANALYTICS.md)
+
+#### Scrap Crusher
+
+```bnf
+<crusher-game> ::= "scrap-crusher" | "scrapcrusher" | "crusher"
+<crusher-play> ::= "play" ( <crusher-game> | "--game" <crusher-game> ) [ <ape> [ <crusher-count> ] ] ( <crusher-wager-option> | <crusher-stateless-option> | <play-shared-option> )*
+<crusher-bet> ::= "bet" "--game" <crusher-game> <crusher-wager-option>+ <crusher-stateless-option>*
+<crusher-stateless-option> ::= "--timeout" <integer> | "--x-gameId" <uint256> | "--x-ref" <address> | "--x-userRandomWord" <hash> | "--gp-ape" <points> | "--resilient" | "--no-resilient"
+<crusher-command> ::= "game" <crusher-name> [ <crusher-action> ] [ "--json" ]
+<crusher-name> ::= <crusher-game> | <game-display-name> | <game-prefix>
+<crusher-action> ::= "--limits" | "--paytable" <crusher-wager-option>* | "--quote" <crusher-wager-option>+ [ "--simulate-from" <address> ] | "--round" <uint256> | "--transaction" <hash>
+<crusher-wager-option> ::= "--amount" <ape> | ( "--bet-split" | "--bet" ) <crusher-stake> | ( "--split" | "--spins" ) <crusher-count>
+<crusher-stake> ::= "2.5" | "5" | "10" | "25" | "50" | "100"
+<crusher-count> ::= <integer> ; 1–20 paid spins, subject to the live tier limit
+<uint256> ::= <integer> ; unsigned decimal integer below 2^256
+<address> ::= "0x" <hex-digit>{40}
+<hash> ::= "0x" <hex-digit>{64}
+```
+
+An explicit count fixes the wager at stake × count. A wager or stake
+alone selects one spin. A budget and a per-spin stake without a count
+buy whole spins up to the live cap, leaving the remainder available.
+Local `--validate-only` uses the documented 20-spin ceiling. A repeat
+loop uses a fixed session stake and the flat strategy and stops if
+settlement is pending. Automatic game selection excludes Crusher.
+
+`--quote` reads VRF, executor and transaction value. With
+`--simulate-from` it simulates `play` without signing and estimates the
+sender's gas. `--paytable` reports the operator's component awards.
+`--round` reads slot and Vault accounting and `--transaction` links
+a play transaction to its round and reports the receipt gas.
+
+```bash
+apechurch-cli play crusher 102 --bet-split 10 --validate-only
+apechurch-cli bet --game scrapcrusher --bet 2.5 --spins 5
+apechurch-cli game crusher --limits
+apechurch-cli game crusher --paytable
+apechurch-cli game crusher --quote --bet 2.5 --spins 5 --json
+apechurch-cli game crusher --round <id> --json
+apechurch-cli game crusher --transaction <hash> --json
+```
+
+[Contract evidence](verification/SCRAP_CRUSHER_CONTRACT.md) ·
+[Analytics](analytics/SCRAP_CRUSHER_ANALYTICS.md)
+
+#### Dojo Drop settlement
 
 Dojo Drop accepts `play dojo-drop <total-APE> [<split>]`, `--split`, and the
 `--bet-split <APE>` alternative, with 1–15 paid spins (default 15 for count

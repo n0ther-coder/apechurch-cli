@@ -4,7 +4,7 @@
 
 Compact syntax and comparison notes for all Ape Church CLI games.
 
-The CLI currently implements 27 playable games. Of those, 21 are ABI-verified and marked with `✔︎`. `Blizzard Blitz`, `Dojo Drop`, `Gimboz of the Galaxy`, `Reel Pirates`, `Scrap Forge`, and `Scrap Magnet` are in the ABI verification backlog. Wallet history tracks 29 distinct Ape Church games by also including history-only coverage for `Rico's Revenge` and `Cult Quest`.
+The CLI currently implements 28 playable games. Of those, 21 are ABI-verified and marked with `✔︎`. `Blizzard Blitz`, `Dojo Drop`, `Gimboz of the Galaxy`, `Reel Pirates`, `Scrap Forge`, `Scrap Magnet`, and `Scrap Crusher` are in the ABI verification backlog. Wallet history tracks 30 distinct Ape Church games by also including history-only coverage for `Rico's Revenge` and `Cult Quest`.
 
 Treat published running RTP values as observed snapshots, not guaranteed long-run returns. For ABI-backed tuple layouts, payout matrices, and maintainer-facing verification evidence, follow the per-game links in `docs/verification/`. For compact exact outcome distributions meant to help choose variants, see [docs/analytics/README.md](./analytics/README.md).
 
@@ -42,6 +42,7 @@ Ordering: alphabetical by game title.
 | Roulette ✔︎ | `play roulette <amt> <bet>` | `--game roulette --amount X --bet Y` | - |
 | Scrap Forge | `play scrap-forge <amt> [<count>]` | `--game scrap-forge --bet X --forges Y` | `scrapforge`, `forge` |
 | Scrap Magnet | `play scrap-magnet <amt> [<count>]` | `--game scrap-magnet --bet X --drops Y` | `scrapmagnet`, `magnet` |
+| Scrap Crusher | `play scrap-crusher <amt> [<count>]` | `--game scrap-crusher --bet X --spins Y` | `scrapcrusher`, `crusher` |
 | Speed Keno ✔︎ | `play speed-keno <amt>` | `--game speed-keno --amount X --picks Y --split Z` | `speedkeno`, `skeno`, `speed` |
 | Sushi Showdown ✔︎ | `play sushi-showdown <amt> <split>` | `--game sushi-showdown --amount X --split Y` | `sushishowdown`, `sushi` |
 | Video Poker ✔︎ / Gimboz Poker | `video-poker <amt>` | `video-poker <amt> --auto best` | `vp` |
@@ -86,8 +87,8 @@ split games derive a count within the transaction budget and contract limit:
 `play dino-dough 23 --bet-split 4` wagers 20 APE over five spins and leaves
 3 APE unspent. Slot machines also accept the deprecated alias `--spin`.
 Native batching rejects `--split`, `--survive`, `--bonus`, and positional
-attempt counts. Scrap Forge accepts a denomination with an explicit
-forge count. Blocks with explicit
+attempt counts. Scrap Forge, Scrap Magnet and Scrap Crusher accept a
+denomination with an explicit paid attempt count. Blocks with explicit
 `--survive` instead requires `--loop` and funds independent whole survival
 games from a total session budget, retaining their internal steps.
 
@@ -123,6 +124,7 @@ Ordering: alphabetical by game title.
 | Primes ✔︎ | Any positive APE amount | CLI accepts `> 0`; strategy auto-sizing usually floors at `1 APE` | No explicit CLI max besides wallet balance, `--max-bet`, and any contract-side limits | VRF scales with runs + live `2%` platform fee | Total wager is split across `1-20` runs |
 | Reel Pirates | At least `2.5 APE` per spin | `total wager >= spins * 2.5 APE` | No explicit CLI max besides wallet balance, `--max-bet`, and any contract-side limits | VRF scales with paid base spins + `EXECUTOR_FEE()` per spin | Total wager is split across `1-15` base spins |
 | Roulette ✔︎ | Any positive APE amount | CLI accepts `> 0`; strategy auto-sizing usually floors at `1 APE` | No explicit CLI max besides wallet balance, `--max-bet`, and any contract-side limits | Static live RNG fee; house edge is in the payout multipliers | Total wager is split evenly across comma-separated bets |
+| Scrap Crusher | 2.5, 5, 10, 25, 50, or 100 APE per paid spin | 2.5 APE base wager | 2,000 APE base wager at the documented live cap | Live VRF, executor and sender gas above the wager. The 3.2% platform fee comes from within the wager. | 1–20 paid spins at a fixed stake |
 | Speed Keno ✔︎ | Any positive APE amount | CLI accepts `> 0`; strategy auto-sizing usually floors at `1 APE` | No explicit CLI max besides wallet balance, `--max-bet`, and any contract-side limits | VRF scales with batched games | Total wager is split across `1-20` batched games |
 | Sushi Showdown ✔︎ | Any positive APE amount | CLI accepts `> 0`; strategy auto-sizing usually floors at `1 APE` | No explicit CLI max besides wallet balance, `--max-bet`, and any contract-side limits | Static VRF + `2%` platform fee | Total wager is split across `1-15` spins |
 | Video Poker ✔︎ / Gimboz Poker | Fixed denominations only | Fixed list: `10`, `25`, `50`, `100`, `250`, `400 APE` | Fixed max `400 APE` | Separate start / redraw VRF; stand-pat redraw is free | Loop mode rounds to the closest affordable valid denomination; jackpot eligibility requires `400 APE` |
@@ -754,7 +756,7 @@ marks are reported separately. Loops stop when settlement is pending.
 
 - ABI verified: false. [Contract and fee evidence](verification/SCRAP_FORGE_CONTRACT.md).
 - [Material paytable, count limits and conditional statistics](analytics/SCRAP_FORGE_ANALYTICS.md).
-- [Shared AMP Prize Vault](analytics/HV-MTL_SCRAPYARD_ANALYTICS.md).
+- [Shared AMP Prize Vault](worlds/HV-MTL%20Scrapyard/README.md#amp-vault-and-pull-pass).
 
 ## Scrap Magnet
 
@@ -784,7 +786,38 @@ assets and marks separately. Pending settlement stops a loop.
 - [Command grammar](COMMAND_REFERENCE.md#scrap-magnet)
 - [Contract evidence and fees](verification/SCRAP_MAGNET_CONTRACT.md)
 - [Drop odds, meter and RTP](analytics/SCRAP_MAGNET_ANALYTICS.md)
-- [Shared AMP Prize Vault](analytics/HV-MTL_SCRAPYARD_ANALYTICS.md)
+- [Shared AMP Prize Vault](worlds/HV-MTL%20Scrapyard/README.md#amp-vault-and-pull-pass)
+
+## Scrap Crusher
+
+Count-based 6×5 tumble slot with aliases `scrapcrusher` and `crusher`.
+Each session uses 1–20 paid spins at 2.5, 5, 10, 25, 50, or 100 APE
+per spin. The maximum base wager is 2,000 APE. Native APE sessions
+also pay live VRF, executor fees and sender gas.
+
+Use `play crusher 100 10` or `bet --game crusher --bet 10 --spins 10`
+for ten paid spins at 10 APE. `--spins` aliases `--split` and
+`--bet` aliases `--bet-split`. A budget with a per-spin stake and
+no count buys whole spins up to the live limit. The balance of the
+budget stays available.
+
+Symbol groups craft parts or HV Core wilds while advancing the
+Overclock multiplier. A dead board can get a Jumpstart. Shards
+trigger Rift Shift free spins. Each paid spin has a 2,500× slot cash
+cap including its bonus and can produce Standard or Premium Vault
+pulls. The operator's before-fee RTP is 88.72% slot cash and 96.44%
+including the expected value of Vault prizes.
+
+Use `game crusher --limits` for current limits, `--paytable` for
+component awards, `--quote` for current fees, and `--round <id>` or
+`--transaction <hash>` for session status and replay. Cash results
+combine slot cash and delivered Vault APE. NFT assets and marks are
+reported separately. Pending settlement stops a loop.
+
+- [Command grammar](COMMAND_REFERENCE.md#scrap-crusher)
+- [Contract evidence and fees](verification/SCRAP_CRUSHER_CONTRACT.md)
+- [Paytable, mechanics and RTP](analytics/SCRAP_CRUSHER_ANALYTICS.md)
+- [Shared AMP Prize Vault](worlds/HV-MTL%20Scrapyard/README.md#amp-vault-and-pull-pass)
 
 ## Reel Pirates
 

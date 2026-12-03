@@ -798,7 +798,7 @@ describe('CLI Commands Integration Tests', () => {
       }
     });
 
-    it('removes the slot-count alias from parsers, help, and grammar', () => {
+    it('reserves the paid-spin count alias for Scrap Crusher', () => {
       for (const command of ['play dino-dough 23 --spins 5 --validate-only --json',
         'bet --game dino-dough --amount 23 --spins 5',
         'game dino-dough --paytable --spins 5 --json']) {
@@ -806,11 +806,19 @@ describe('CLI Commands Integration Tests', () => {
         assert.strictEqual(result.code, 1, command);
         assert.match(result.stdout, /unknown option '--spins'/);
       }
-      for (const command of ['play --help', 'bet --help', 'game --help', 'commands', 'games --list', 'game dino-dough --json']) {
+      for (const command of ['commands', 'game dino-dough --json', 'game dino-dough --bnf']) {
         const result = cli(command);
         assert.ok(!result.stdout.includes('--spins'), command);
-        if (command !== 'commands') assert.match(result.stdout, /--spin|"spin"/, command);
       }
+      for (const command of ['play --help', 'bet --help', 'game --help', 'game crusher --bnf']) {
+        assert.match(cli(command).stdout, /--spins/, command);
+      }
+      const validation = cli('play crusher --bet 2.5 --spins 20 --validate-only --json');
+      assert.strictEqual(validation.code, 0, validation.stdout);
+      const payload = JSON.parse(validation.stdout);
+      assert.strictEqual(payload.game, 'scrap-crusher');
+      assert.strictEqual(payload.config.amount, '50');
+      assert.strictEqual(payload.config.split, 20);
     });
 
     it('uses the actual exact-spin wager for paytable inspection', () => {
@@ -1505,6 +1513,7 @@ export default async function (ctx) {
           'dojo-drop',
           'gimboz-galaxy',
           'reel-pirates',
+          'scrap-crusher',
           'scrap-forge',
           'scrap-magnet',
         ],
@@ -1621,7 +1630,7 @@ export default async function (ctx) {
       assert.ok(stdout.includes('Survive Games: bear-dice | blocks'));
       assert.ok(stdout.includes('Split Bet Games: cosmic-plinko | jungle-plinko | primes | speed-keno'));
       assert.ok(stdout.includes('Classic Slot Machines: bubblegum-heist | dino-dough | geez-diggerz | sushi-showdown'));
-      assert.ok(stdout.includes('Slot Machines With Sub-Game: blizzard-blitz | dojo-drop | gimboz-galaxy | reel-pirates | scrap-forge'));
+      assert.ok(stdout.includes('Slot Machines With Sub-Game: blizzard-blitz | dojo-drop | gimboz-galaxy | reel-pirates | scrap-crusher | scrap-forge | scrap-magnet'));
     });
 
     it('returns the full alphabetized available catalog in JSON when the name is invalid', () => {
@@ -1651,6 +1660,7 @@ export default async function (ctx) {
         'primes',
         'reel-pirates',
         'roulette',
+        'scrap-crusher',
         'scrap-forge',
         'scrap-magnet',
         'speed-keno',

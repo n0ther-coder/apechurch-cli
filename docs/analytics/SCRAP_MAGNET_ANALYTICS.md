@@ -5,7 +5,11 @@ at block `56422892` (2026-12-01 15:31:23.0 UTC). One round buys 1–10
 drops at one stake. Prizes come from the shared AMP Vault. See the
 [contract evidence](../verification/SCRAP_MAGNET_CONTRACT.md),
 [official rules and odds](https://www.ape.church/games/hv-mtl-scrapyard/magnet),
-and [shared Vault analytics](HV-MTL_SCRAPYARD_ANALYTICS.md).
+and [shared Vault analytics](../worlds/HV-MTL%20Scrapyard/README.md).
+
+The shared Vault also serves [Scrap Crusher](SCRAP_CRUSHER_ANALYTICS.md),
+which awards pulls on paid spins. Magnet's expected meter redemption
+is specific to its drop tables.
 
 ## Odds per drop
 
@@ -80,4 +84,4 @@ depletion, and intervening state changes between multiple draws remain
 unverified. Exact cash-only and marked full-round distributions,
 variance, maximum combined payout, and net-profit probabilities are
 therefore unavailable. Report variance in APE² and divide by the
-squared total wager for multiplier variance. [Vault snapshot](HV-MTL_SCRAPYARD_ANALYTICS.md#aggregate-prize-snapshot)
+squared total wager for multiplier variance. [Vault snapshot](../worlds/HV-MTL%20Scrapyard/README.md#aggregate-prize-snapshot)
